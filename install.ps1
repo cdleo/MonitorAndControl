@@ -12,7 +12,7 @@ param(
     # from an extracted DeviceMon.zip), else the repo's publish output.
     [string]$SourceDir = $(
         if (Test-Path (Join-Path $PSScriptRoot 'DeviceMon.exe')) { $PSScriptRoot }
-        elseif (Test-Path (Join-Path $PSScriptRoot 'bin\Release\net8.0-windows\win-x64\publish\DeviceMon.exe')) { Join-Path $PSScriptRoot 'bin\Release\net8.0-windows\win-x64\publish' }
+        elseif (Test-Path (Join-Path $PSScriptRoot 'bin\Release\net10.0-windows\win-x64\publish\DeviceMon.exe')) { Join-Path $PSScriptRoot 'bin\Release\net10.0-windows\win-x64\publish' }
         else { $PSScriptRoot }
     ),
     [string]$InstallDir = (Join-Path $env:ProgramFiles 'DeviceMon'),

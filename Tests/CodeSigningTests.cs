@@ -66,7 +66,7 @@ internal static class CodeSigningTests
         const string password = "test-only-password";
         string base64 = Convert.ToBase64String(created.Export(X509ContentType.Pfx, password));
 
-        using var roundtrip = new X509Certificate2(Convert.FromBase64String(base64), password);
+        using var roundtrip = X509CertificateLoader.LoadPkcs12(Convert.FromBase64String(base64), password);
         if (!roundtrip.HasPrivateKey || roundtrip.Thumbprint != created.Thumbprint)
         {
             throw new InvalidOperationException("Failed to load the certificate from the Base64 decoded bytes.");

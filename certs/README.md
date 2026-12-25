@@ -63,7 +63,7 @@ PowerShell `Set-AuthenticodeSignature`).
 
 ```powershell
 # Using the CODE_SIGN_* environment variables
-.\sign.ps1 -Path ".\bin\Release\net8.0-windows\win-x64\installer\MonitorAndControlSetup.exe"
+.\sign.ps1 -Path ".\bin\Release\net10.0-windows\win-x64\installer\MonitorAndControlSetup.exe"
 
 # Using a specific certificate file
 .\sign.ps1 -Path ".\publish\DeviceMon.exe" -CertPath "C:\keys\my-cert.pfx" -CertPassword $env:MY_PFX_PASSWORD -Verify

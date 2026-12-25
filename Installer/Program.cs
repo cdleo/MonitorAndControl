@@ -7,7 +7,7 @@ namespace MonitorAndControl.Installer;
 /// Single-file installer. The whole publish folder (DeviceMon.exe, GameHost.exe,
 /// PopupHost.exe, UpdateAgent.exe, wwwroot, appsettings.json, install.ps1 ...) is
 /// embedded as "payload.zip". Setup shows a progress window, installs any missing
-/// .NET 8 runtime, extracts the payload to a temporary folder and runs the bundled
+/// .NET 10 runtime, extracts the payload to a temporary folder and runs the bundled
 /// install.ps1, so the install logic lives in one place.
 ///
 /// Command-line arguments are passed on to install.ps1, e.g.

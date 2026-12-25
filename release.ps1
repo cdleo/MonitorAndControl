@@ -103,7 +103,7 @@ else {
 
 # --- 4. Publish -------------------------------------------------------------
 Step 'Publishing'
-$publishDir = Join-Path $PSScriptRoot 'bin\Release\net8.0-windows\win-x64\publish'
+$publishDir = Join-Path $PSScriptRoot 'bin\Release\net10.0-windows\win-x64\publish'
 # publish.ps1 cannot replace exes that are running from the publish folder.
 Get-Process -Name DeviceMon, PopupHost, UpdateAgent, GameHost -ErrorAction SilentlyContinue |
     Where-Object { $_.Path -and $_.Path.StartsWith($publishDir, [StringComparison]::OrdinalIgnoreCase) } |
@@ -134,7 +134,7 @@ foreach ($exe in 'DeviceMon.exe', 'GameHost.exe', 'PopupHost.exe', 'UpdateAgent.
         Write-Warning "  $exe is not signed"
     }
 }
-$setupExe = Join-Path $PSScriptRoot 'bin\Release\net8.0-windows\win-x64\installer\MonitorAndControlSetup.exe'
+$setupExe = Join-Path $PSScriptRoot 'bin\Release\net10.0-windows\win-x64\installer\MonitorAndControlSetup.exe'
 if (-not (Test-Path -LiteralPath $setupExe)) { Fail 'published output is missing the single-file installer (MonitorAndControlSetup.exe)' }
 $setupVersion = (Get-Item -LiteralPath $setupExe).VersionInfo.FileVersion
 if ($setupVersion -ne "$version.0") { Fail "MonitorAndControlSetup.exe is version $setupVersion, expected $version.0 (update Installer\Installer.csproj)" }

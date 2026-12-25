@@ -1,6 +1,6 @@
 # Run as Administrator from the publish folder or pass -PublishDir.
 param(
-    [string]$PublishDir = (Join-Path $PSScriptRoot 'bin\Release\net8.0-windows\win-x64\publish'),
+    [string]$PublishDir = (Join-Path $PSScriptRoot 'bin\Release\net10.0-windows\win-x64\publish'),
     [string]$ServiceName = 'GameHost',
     [int]$IntervalSeconds = 15
 )

@@ -167,7 +167,7 @@ Existing databases are upgraded automatically. Tracking policies are also includ
 
 ### Prerequisites
 
-- [.NET 8 SDK](https://dotnet.microsoft.com/en-us/download/dotnet/8.0) (any platform that supports `net8.0-windows`)
+- [.NET 10 SDK](https://dotnet.microsoft.com/en-us/download/dotnet/10.0) (any platform that supports `net10.0-windows`)
 
 ### Build & publish
 
@@ -175,7 +175,7 @@ Existing databases are upgraded automatically. Tracking policies are also includ
 # Publish all components (framework‑dependent, ~2 MB each)
 .\publish.ps1
 
-# Output goes to: bin\Release\net8.0-windows\win-x64\publish\
+# Output goes to: bin\Release\net10.0-windows\win-x64\publish\
 ```
 
 The script publishes four projects:
@@ -186,7 +186,7 @@ The script publishes four projects:
 
 It also copies `appsettings.json`, the `wwwroot/` folder, and PowerShell helper scripts.
 
-Finally it zips that folder and embeds it in `Installer\Installer.csproj`, producing the single-file installer `bin\Release\net8.0-windows\win-x64\installer\MonitorAndControlSetup.exe` (kept outside the `publish` folder so it is not part of `DeviceMon.zip`). The installer extracts the embedded files to a temporary folder and runs the bundled `install.ps1`.
+Finally it zips that folder and embeds it in `Installer\Installer.csproj`, producing the single-file installer `bin\Release\net10.0-windows\win-x64\installer\MonitorAndControlSetup.exe` (kept outside the `publish` folder so it is not part of `DeviceMon.zip`). The installer extracts the embedded files to a temporary folder and runs the bundled `install.ps1`.
 
 ### Cutting a release
 
@@ -216,7 +216,7 @@ See [`certs/README.md`](certs/README.md) for full instructions and conversion co
 # Self‑contained (includes .NET runtime, ~50 MB, no runtime needed on target)
 dotnet publish .\MonitorAndControl.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true
 
-# Framework‑dependent (requires .NET 8 Runtime on target)
+# Framework‑dependent (requires .NET 10 Runtime on target)
 dotnet publish .\MonitorAndControl.csproj -c Release -r win-x64 --self-contained false -p:PublishSingleFile=true
 ```
 
@@ -268,7 +268,7 @@ Opens the dashboard at `http://localhost:5000` and runs in the system tray.
 
 ### Quick start
 
-**Easiest: one file.** Download `MonitorAndControlSetup.exe` from the [Releases](https://github.com/geogengames-hue/MonitorAndControl/releases) page and run it. It asks for administrator rights once, installs DeviceMon into `C:\Program Files\DeviceMon`, and installs and starts the `GameHost` watchdog. It contains every component (`DeviceMon.exe`, `GameHost.exe`, `PopupHost.exe`, `UpdateAgent.exe`, the dashboard files and `appsettings.json`), so nothing else needs to be downloaded or placed next to it. Setup runs on a PC with no .NET installed: if the .NET 8 Desktop Runtime or ASP.NET Core 8 Runtime is missing, it downloads it from Microsoft (signature-checked) and installs it first, so that PC needs internet access once. Running it again over an existing install updates it, and the setup log reports the version it found. Your `appsettings.json` is always kept: if the new version adds options your file lacks, Setup lists them and asks whether to add them with their defaults (recommended), keep your file as it is, or replace it with the new default file (a dated `appsettings.json.bak-...` backup is always written first). A manual install in another folder is found through its `GameHost` service, and its `appsettings.json` is carried over; that old folder is left in place for you to delete. For unattended installs add `-Quiet` (never waits for an answer; new options are merged) and/or `-AppSettings Merge|Keep|Replace`; either one makes Setup unattended, and it then closes itself when done. Other arguments, such as `-Language de`, do not. Other options of [`install.ps1`](#recommended-install-protected-program-files-location-requires-admin) can be passed on the command line, for example `MonitorAndControlSetup.exe -InstallDir "D:\DeviceMon"`.
+**Easiest: one file.** Download `MonitorAndControlSetup.exe` from the [Releases](https://github.com/geogengames-hue/MonitorAndControl/releases) page and run it. It asks for administrator rights once, installs DeviceMon into `C:\Program Files\DeviceMon`, and installs and starts the `GameHost` watchdog. It contains every component (`DeviceMon.exe`, `GameHost.exe`, `PopupHost.exe`, `UpdateAgent.exe`, the dashboard files and `appsettings.json`), so nothing else needs to be downloaded or placed next to it. Setup runs on a PC with no .NET installed: if the .NET 10 Desktop Runtime or ASP.NET Core 10 Runtime is missing, it downloads it from Microsoft (signature-checked) and installs it first, so that PC needs internet access once. Running it again over an existing install updates it, and the setup log reports the version it found. Your `appsettings.json` is always kept: if the new version adds options your file lacks, Setup lists them and asks whether to add them with their defaults (recommended), keep your file as it is, or replace it with the new default file (a dated `appsettings.json.bak-...` backup is always written first). A manual install in another folder is found through its `GameHost` service, and its `appsettings.json` is carried over; that old folder is left in place for you to delete. For unattended installs add `-Quiet` (never waits for an answer; new options are merged) and/or `-AppSettings Merge|Keep|Replace`; either one makes Setup unattended, and it then closes itself when done. Other arguments, such as `-Language de`, do not. Other options of [`install.ps1`](#recommended-install-protected-program-files-location-requires-admin) can be passed on the command line, for example `MonitorAndControlSetup.exe -InstallDir "D:\DeviceMon"`.
 
 **Manual alternative:**
 
@@ -505,6 +505,8 @@ Because the app folder is read-only to standard users, the in-dashboard updater 
 
    The config is stored in a SYSTEM-only file (`C:\ProgramData\SystemHelper\Protected\update-source.json`) the child cannot read or change. After an update, GameHost relaunches DeviceMon in the child's session.
 
+> **Coming from 1.13.1 or older?** Those versions ran on .NET 8; newer builds need the .NET 10 Desktop Runtime and ASP.NET Core 10 Runtime. Neither `install.ps1` nor the quiet updater installs runtimes, and without them DeviceMon and GameHost do not start. Upgrade such a PC once with `MonitorAndControlSetup.exe`, which installs them, before you push updates to it.
+
    **Your release workflow becomes:** build → upload `DeviceMon.zip` + `.sha256` to the release → (optionally) click **Update** from your own PC → it installs silently within seconds, or on its own within `AutoCheckHours`.
 
 ### Installing only the Watchdog (optional, requires admin)
@@ -640,7 +642,7 @@ A: `C:\ProgramData\SystemHelper\events.log` for the main app, and `C:\ProgramDat
 A: No. The web dashboard is the primary UI.
 
 **Q: DeviceMon.exe crashes on startup or won't launch.**
-A: Make sure the .NET 8 Runtime is installed (see [Releases](https://github.com/geogengames-hue/MonitorAndControl/releases) for the link). Check `%LOCALAPPDATA%\SystemHelper\monitor.log` for errors. Try deleting the database file if it's corrupt.
+A: Make sure the .NET 10 Desktop Runtime and ASP.NET Core 10 Runtime are installed (see [Releases](https://github.com/geogengames-hue/MonitorAndControl/releases) for the link). Check `%LOCALAPPDATA%\SystemHelper\monitor.log` for errors. Try deleting the database file if it's corrupt.
 
 **Q: The app runs but the dashboard won't load in my browser.**
 A: Confirm nothing else is using port 5000. Run `netstat -aon | findstr :5000` in a terminal. If another process owns it, change the `DashboardPort` in `appsettings.json` and restart DeviceMon.exe.
