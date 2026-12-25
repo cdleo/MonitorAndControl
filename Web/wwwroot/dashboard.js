@@ -97,7 +97,7 @@ async function loadDiscover() {
         <td style="font-size:12px;color:#888">${esc(a.processName)}</td>
         <td style="font-size:12px">${esc(a.source)}</td>
         <td class="actions">
-          <button title="${t("Track this app and set a daily limit for it.")}" onclick="addDiscoveredApp('${escAttr(a.processName)}','${escAttr(displayName)}')">${t('Add & Set Limit')}</button>
+          <button title="${t("Track this app and set a daily limit for it.")}" onclick="addDiscoveredApp('${jsArg(a.processName)}','${jsArg(displayName)}')">${t('Add & Set Limit')}</button>
         </td>
       </tr>`;
     });
@@ -114,7 +114,7 @@ async function loadDiscover() {
           <td style="font-size:12px;color:#888">${esc(p.name)}</td>
           <td>${esc(p.title)}</td>
           <td class="actions">
-            <button title="${t("Track this running app without a limit.")}" onclick="addDiscoveredApp('${escAttr(p.name)}','${escAttr(appName)}')">${t('Track')}</button>
+            <button title="${t("Track this running app without a limit.")}" onclick="addDiscoveredApp('${jsArg(p.name)}','${jsArg(appName)}')">${t('Track')}</button>
           </td>
         </tr>`;
       });
@@ -152,7 +152,15 @@ async function addDiscoveredApp(procName, displayName) {
 }
 
 function esc(s) { return s.replace(/[&<>"']/g, function(m) { return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":"&#39;"}[m]; }); }
-function escAttr(s) { return s.replace(/'/g, "\\'").replace(/"/g, "&quot;"); }
+// For a value inside an HTML attribute (value="...", data-app="...", title="...").
+function escAttr(s) { return esc(String(s)); }
+// For a value inside a quoted JavaScript string in an inline handler: onclick="f('${jsArg(x)}')".
+// The browser decodes &...; entities in the attribute before running the code, so HTML escaping alone
+// would let a name such as "a&#39;);..." end the string. Every character that could end the string or
+// the attribute, or start an entity, becomes a \uXXXX escape instead.
+function jsArg(s) {
+  return String(s).replace(/[\\'"`&<>\r\n\u2028\u2029]/g, c => '\\u' + c.charCodeAt(0).toString(16).padStart(4, '0'));
+}
 function log(e) { console.error(e); document.getElementById('error-bar').classList.remove('hidden'); document.getElementById('error-bar').textContent = e.message || e; setTimeout(() => document.getElementById('error-bar').classList.add('hidden'), 8000); }
 
 // Navigation
@@ -983,10 +991,10 @@ async function loadLimits() {
         <td data-limit-today>${usage ? esc(usage.durationFormatted) : '0m'}</td>
         <td data-limit-status>${enabled ? (exceeded ? `<span style="color:#ff4444">${t('Exceeded')}</span>` : (pct > 80 ? '<span style="color:#ff8800">' + pct + '%</span>' : '<span style="color:#44bb44">' + pct + '%</span>')) : `<span style="color:#666">${t('Disabled')}</span>`}</td>
         <td class="actions">
-          ${limit ? `<button title="${t("Change this limit.")}" onclick="editLimit('${escAttr(app)}')">${t('Edit')}</button>` : ''}
-          ${limit ? `<button class="btn-secondary" title="${t("Give this app 15 more minutes today.")}" onclick="grantBonus('${escAttr(app)}',15)">+15m</button><button class="btn-secondary" title="${t("Give this app 30 more minutes today.")}" onclick="grantBonus('${escAttr(app)}',30)">+30m</button>` : ''}
-          ${limit ? `<button class="btn-danger" title="${t("Remove this limit. The app is still tracked.")}" onclick="deleteLimit('${escAttr(app)}')">${t('Remove')}</button>` : `<button title="${t("Add a daily limit for this app.")}" onclick="addLimit('${escAttr(app)}')">${t('Add')}</button>`}
-          ${procName ? `<button class="btn-danger" onclick="forgetApp('${escAttr(app)}','${escAttr(procName)}')" title="${t('Delete mapping & all data')}" style="background:#882222">&times; ${t('Forget')}</button>` : ''}
+          ${limit ? `<button title="${t("Change this limit.")}" onclick="editLimit('${jsArg(app)}')">${t('Edit')}</button>` : ''}
+          ${limit ? `<button class="btn-secondary" title="${t("Give this app 15 more minutes today.")}" onclick="grantBonus('${jsArg(app)}',15)">+15m</button><button class="btn-secondary" title="${t("Give this app 30 more minutes today.")}" onclick="grantBonus('${jsArg(app)}',30)">+30m</button>` : ''}
+          ${limit ? `<button class="btn-danger" title="${t("Remove this limit. The app is still tracked.")}" onclick="deleteLimit('${jsArg(app)}')">${t('Remove')}</button>` : `<button title="${t("Add a daily limit for this app.")}" onclick="addLimit('${jsArg(app)}')">${t('Add')}</button>`}
+          ${procName ? `<button class="btn-danger" onclick="forgetApp('${jsArg(app)}','${jsArg(procName)}')" title="${t('Delete mapping & all data')}" style="background:#882222">&times; ${t('Forget')}</button>` : ''}
         </td>
       </tr>`;
     }
