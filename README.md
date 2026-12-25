@@ -289,8 +289,8 @@ Place this file alongside `DeviceMon.exe`. All settings are optional — default
 ```json
 {
   "DashboardPort": 5000,
-  "EnableRemoteDashboard": true,
-  "DashboardBindAddress": "0.0.0.0",
+  "EnableRemoteDashboard": false,
+  "DashboardBindAddress": "127.0.0.1",
   "KillDelaySeconds": 30,
   "ShowWarningOnChildPc": true,
   "PollIntervalMs": 1000,
