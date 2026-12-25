@@ -270,22 +270,47 @@ internal static class Program
             return;
         }
 
-        // Release the deny-delete protection so an administrator can manage or
-        // reset the data now that the watchdog will no longer re-assert it.
-        var dataDir = Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData),
-            "SystemHelper");
-        UnprotectFile(Path.Combine(dataDir, "monitor.db"));
-        UnprotectFile(Path.Combine(dataDir, "events.log"));
-
+        // Stop the service first: while it runs it re-applies the file protection and the
+        // browser policy, which would undo the clean-up below.
         RunSc($"stop {ServiceName}");
         RunSc($"stop {LegacyServiceName}");
         RunSc($"stop {OlderServiceName}");
-        Thread.Sleep(1000);
+        WaitUntilStopped(ServiceName);
+
+        var dataDir = Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData),
+            "SystemHelper");
+
+        // Take out the website blocks and forced SafeSearch the service wrote into the browsers'
+        // policy; otherwise they would stay in force with nothing left to manage them.
+        var browsers = new BrowserPolicy(Path.Combine(dataDir, "Protected", "site-blocklist.json"), Console.WriteLine);
+        Console.WriteLine(browsers.RemoveAll()
+            ? "Website blocks and safe-browsing settings removed from the browsers."
+            : "Some browser settings could not be removed; see the messages above.");
+
+        // Release the deny-delete protection so an administrator can manage or
+        // reset the data now that the watchdog will no longer re-assert it.
+        UnprotectFile(Path.Combine(dataDir, "monitor.db"));
+        UnprotectFile(Path.Combine(dataDir, "events.log"));
+
         RunSc($"delete {ServiceName}");
         RunSc($"delete {LegacyServiceName}");
         RunSc($"delete {OlderServiceName}");
         Console.WriteLine("Watchdog service removed.");
+    }
+
+    private static void WaitUntilStopped(string serviceName)
+    {
+        try
+        {
+            using var service = new ServiceController(serviceName);
+            service.WaitForStatus(ServiceControllerStatus.Stopped, TimeSpan.FromSeconds(30));
+        }
+        catch
+        {
+            // Not installed, or slow to stop: give it a moment, as before.
+            Thread.Sleep(1000);
+        }
     }
 
     private static void RunSc(string arguments)

@@ -595,9 +595,9 @@ mc: add chrome.exe Chrome
 
 ### Uninstallation
 
-1. Remove the watchdog (if installed): run `GameHost.exe --uninstall` as Administrator
-2. Delete the application folder
-3. (Optional) Delete data: `%LOCALAPPDATA%\SystemHelper\`
+1. Remove the watchdog (if installed): run `GameHost.exe --uninstall` (or `uninstall-watchdog.ps1`) as Administrator. This also takes the website blocks, allow-list and forced SafeSearch / YouTube Restricted Mode that DeviceMon added out of the browsers' policy (entries that were there before stay), and releases the protection on the data files.
+2. Close DeviceMon, remove its `DeviceMon` entry from `HKCU\Software\Microsoft\Windows\CurrentVersion\Run` in each account it ran in, and delete the application folder
+3. (Optional) Delete data: `C:\ProgramData\SystemHelper\` and `C:\ProgramData\DeviceMonScreenTime\`
 
 ---
 
