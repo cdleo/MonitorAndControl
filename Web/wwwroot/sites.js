@@ -202,9 +202,103 @@ siteEl('allow-only').addEventListener('change', () => {
   saveSiteSettings();
 });
 
-document.querySelectorAll('[data-view="limits"]').forEach(a => a.addEventListener('click', () => { loadSiteLimits(); loadSiteSettings(); loadSiteRequests(); }));
+// ---- "Ask for more time" from an app's limit warning (Limits page)
+// Set when the page was opened from a request alert's "Add 15 min": { id, minutes }.
+let appTimePendingGrant = null;
+
+function appTimeMessage(text) {
+  const box = document.getElementById('app-time-requests-message');
+  if (box) box.textContent = text || '';
+}
+
+async function grantAppTimeRequest(request, minutes, button) {
+  if (button) button.disabled = true;
+  try {
+    await api('/api/app-time-requests/' + encodeURIComponent(request.id) + '/grant', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ minutes })
+    });
+    appTimeMessage(t('{app} got {n} more minutes today. The child is told.', { app: request.appName, n: minutes }));
+    await loadAppTimeRequests();
+    if (typeof loadLimits === 'function') loadLimits();
+  } catch (error) {
+    appTimeMessage(t(errorText(error)));
+    if (button) button.disabled = false;
+  }
+}
+
+async function loadAppTimeRequests() {
+  const box = document.getElementById('app-time-requests');
+  if (!box) return;
+  try {
+    const data = await api('/api/app-time-requests');
+    const enabled = document.getElementById('app-time-requests-enabled');
+    if (enabled) enabled.checked = !!data.enabled;
+    const requests = data.requests || [];
+    box.replaceChildren();
+    box.classList.toggle('hidden', !requests.length);
+    requests.forEach(request => {
+      const row = document.createElement('div');
+      row.className = 'screen-request';
+      const label = document.createElement('span');
+      label.textContent = t('{name} asked for more time on {app}.', { name: request.account || accountLabel(request.userSid), app: request.appName }) + ' ';
+      row.appendChild(label);
+      [15, 30].forEach(minutes => {
+        const add = document.createElement('button');
+        add.type = 'button';
+        add.className = 'btn-secondary';
+        add.textContent = t('+{n} min', { n: minutes });
+        add.title = t('Give {app} {n} more minutes today. Bonus time counts for everyone who uses the app.', { app: request.appName, n: minutes });
+        add.addEventListener('click', () => grantAppTimeRequest(request, minutes, add));
+        row.append(add, ' ');
+      });
+      const decline = document.createElement('button');
+      decline.type = 'button';
+      decline.className = 'btn-secondary';
+      decline.textContent = t('Not now');
+      decline.title = t('Decline this request. The child is told.');
+      decline.addEventListener('click', async () => {
+        decline.disabled = true;
+        try { await api('/api/app-time-requests/' + encodeURIComponent(request.id) + '/decline', { method: 'POST' }); appTimeMessage(''); await loadAppTimeRequests(); }
+        catch (error) { appTimeMessage(t(errorText(error))); decline.disabled = false; }
+      });
+      row.appendChild(decline);
+      box.appendChild(row);
+    });
+    // Opened from "Add 15 min" in a phone alert: the parent confirms here, while signed in.
+    const pending = appTimePendingGrant;
+    if (pending) {
+      appTimePendingGrant = null;
+      history.replaceState(null, '', location.pathname + '#limits');
+      const request = requests.find(r => r.id === pending.id);
+      if (!request) appTimeMessage(t('This request was already answered.'));
+      else {
+        box.scrollIntoView({ block: 'center' });
+        if (confirm(t('Give {app} {n} more minutes today?', { app: request.appName, n: pending.minutes })))
+          await grantAppTimeRequest(request, pending.minutes);
+      }
+    }
+  } catch { /* shown by the page's other loaders */ }
+}
+
+document.getElementById('app-time-requests-enabled')?.addEventListener('change', async event => {
+  const box = event.target;
+  try {
+    await api('/api/app-time-requests/settings', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ enabled: box.checked })
+    });
+  } catch (error) {
+    box.checked = !box.checked;
+    appTimeMessage(t('Could not save the setting. Try again.'));
+  }
+});
+
+document.querySelectorAll('[data-view="limits"]').forEach(a => a.addEventListener('click', () => { loadSiteLimits(); loadSiteSettings(); loadSiteRequests(); loadAppTimeRequests(); }));
 setInterval(() => {
-  if (document.getElementById('view-limits')?.classList.contains('active')) { loadSiteLimits(); loadSiteRequests(); }
+  if (document.getElementById('view-limits')?.classList.contains('active')) { loadSiteLimits(); loadSiteRequests(); loadAppTimeRequests(); }
 }, 15000);
 
 // ---- app lists on the Limits page: apps closed during homework mode, and apps that are never closed

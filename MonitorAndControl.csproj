@@ -33,6 +33,10 @@
   </ItemGroup>
 
   <ItemGroup>
+    <InternalsVisibleTo Include="MonitorAndControl.Tests" />
+  </ItemGroup>
+
+  <ItemGroup>
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
     <!-- Only for System.Windows.Automation (reading the browser address bar); no WPF UI is used. -->
     <FrameworkReference Include="Microsoft.WindowsDesktop.App.WPF" />

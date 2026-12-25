@@ -38,6 +38,7 @@ and monitor usage — all from a beautiful web dashboard.
 - **Schedule rules** — define allowed hours per app (e.g. weekdays 15:00–21:00)
 - **New programs need your OK** — optional: a program that was not on the PC when you turned it on stays closed until you allow it from the phone alert or PC Time
 - **Ask to open a site** — when the child lands on a blocked website they can ask you; the alert has Allow and Not now buttons
+- **Ask for more time on an app** — the limit warning has an "Ask for more time" button; the alert has Add 15 min, Add 30 min and Not now buttons
 - **Always-allowed apps** — school apps, a calculator or a music tutor are never closed by schedules, limits, homework mode or Block now, and time in them does not use up PC time
 - **Break reminders** — after a stretch of use (for example 45 minutes) the PC locks for a short break
 - **App categories** — a group such as "Games 1 h" can cover every game, including ones installed later
@@ -329,7 +330,7 @@ Place this file alongside `DeviceMon.exe`. All settings are optional — default
 | `DefaultLimits` | `[]` | Daily limits imported only when the database is first created |
 | `Schedule` | `[]` | Allowed-hours rules imported only when the database is first created |
 
-> **Security note:** When remote access is enabled, remote users cannot open the dashboard until an admin password has been created from a trusted local dashboard. After setup, remote users are redirected to the login page. Successful authentication creates an HTTP-only session cookie; use **Settings → Logout** to end that browser session. The built-in dashboard listener is HTTP only; do not expose it beyond a trusted LAN unless you put it behind a TLS reverse proxy, VPN/tunnel, or a trusted local certificate setup.
+> **Security note:** When remote access is enabled, remote users cannot open the dashboard until an admin password has been created from a trusted local dashboard. After setup, remote users are redirected to the login page. Successful authentication creates an HTTP-only session cookie. The sign-in lasts 30 days, also across DeviceMon restarts and Windows accounts; only one browser is signed in at a time (signing in elsewhere ends the previous sign-in), and **Settings → Logout** ends it. The built-in dashboard listener is HTTP only; do not expose it beyond a trusted LAN unless you put it behind a TLS reverse proxy, VPN/tunnel, or a trusted local certificate setup.
 
 ### Tooltips and help mode
 
@@ -405,6 +406,16 @@ When the child is on a website that is blocked (blocked outright, its daily allo
 
 It uses the same address reading as website time, also when website time is off (the address is then only checked, not recorded), and it is never offered in your administrator accounts. If another rule still blocks the site after you save (a block for everyone, a used-up allowance), the page says so and the request stays open.
 
+### Ask for more time on an app
+
+When an app reaches its daily limit, the warning has an **Ask for more time** button. It reacts to the mouse only, so a key the child was pressing in a game cannot press it, and it stays up for 20 seconds after the app is closed. If the child opens the app again, the warning comes back (at most every 2 minutes). Pressing the button sends you an alert with **Add 15 min**, **Add 30 min** and **Not now**, and the request appears at the top of the **Limits** page.
+
+- **Add 15 min / Add 30 min** open Limits and ask you to confirm; on the page, **+15 min** and **+30 min** next to the request do the same. It is bonus time for the app, which counts for everyone who uses it. Any bonus time for that app answers the request, also the usual +15m buttons or the `bonus` email command.
+- **Not now** declines it (from the alert without signing in, or on the Limits page). The child cannot ask about that app again for 30 minutes.
+- The child is told the answer within about 20 seconds, and the app can be opened again at once when time was added.
+- One request per app and account waits at a time; requests lapse after a day. The button is offered for apps with a daily limit (for everyone or for that account), not for a shared group's limit or the schedule, where bonus time changes nothing, and never in your administrator accounts.
+- Turn it off with **Let the child ask for more time when an app's limit is reached** on the Limits page. The alert follows the same switch as PC time requests (`TimeRequestAlertsEnabled`).
+
 ### Always-allowed apps
 
 Under **Limits > Always allowed**, list apps that DeviceMon must **never close**: not by the schedule (including "all apps" rules), app limits, shared groups, homework mode, **Block now** or the new-program check. Use it for school apps, a calculator or a music tutor. The list is part of **Protect limits**. Bedtime, PC time running out and **Lock now** are enforced by the SYSTEM service for the whole account (signing it out or locking it), so they still apply. Apps are recognised by their name in your tracked apps.
@@ -424,6 +435,7 @@ The app limits on the **Limits** page add up everyone's time on the PC (a shared
 **Groups, schedule rules and website rules** can also be made for one account: choose the account in the **Everyone** box of their forms (shared groups, the Schedule page, website limits). An account's group counts only that account's time; an app can be in one group for Anna and another for Ben, but not in two groups that apply to the same account. An account's website allowance counts only that account's browsing. Browser rules are set for the whole PC, so an account's website rules are put in place while **that account is the one at the screen** and taken out when someone else signs in or switches user (within about 5 seconds).
 
 - Each signed-in account runs its own DeviceMon, which records that account's time and closes the app **in its own session only**. A limit for one account never affects another account.
+- Only one of them can serve the dashboard. When that account signs out (for example when its PC time ends), another signed-in account's DeviceMon takes the dashboard over within about 10 seconds, and you stay signed in to it. With nobody signed in to Windows there is no dashboard.
 - An account limit applies **on top of** a shared limit for the same app; the stricter one wins. Bonus time for an app applies to both.
 - Account rules (app limits, groups, schedule, websites) are part of **Protect limits**. Homework mode, safe browsing and allow-list mode still apply to everyone, and account limits and account website rules are not yet part of the config export.
 - Needs the GameHost service to list the Windows accounts. Time recorded before this feature counts only toward shared limits.
@@ -607,14 +619,16 @@ mc: add chrome.exe Chrome
 
 Supports English, German, Spanish, French, and Russian.
 
-- **Dashboard UI:** Translated via JSON files in `Web/wwwroot/i18n/`
+- **Dashboard UI:** Translated via JSON files in `Web/wwwroot/i18n/`. The login page and every browser use the language saved in **Settings**.
 - **Warning popups:** Translated via `.resx` files in `Resources/`
+- **Other messages to the child** (PC time, breaks, bedtime, new programs, blocked sites, more time, the time-left icon): `ScreenTime/ChildText.cs`. The GameHost service gets the language from DeviceMon; until then it uses the language Windows was installed in.
 - The language can be changed in **Settings** → **Language** (reloads the page)
 
 To add a new language:
 1. Copy `Web/wwwroot/i18n/en.json` → `Web/wwwroot/i18n/{code}.json` and translate the values
 2. Copy `Resources/Strings.resx` → `Resources/Strings.{code}.resx` and translate the values
-3. Add the option to the language `<select>` in `Web/wwwroot/index.html`
+3. Add the language to `ScreenTime/ChildText.cs` (`Languages` and a text for every entry)
+4. Add the option to the language `<select>` in `Web/wwwroot/index.html`, and the code to `AllowedLanguages` in `Web/DashboardServer.cs`
 
 ---
 

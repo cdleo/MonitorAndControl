@@ -27,6 +27,12 @@ internal static class Program
     private static NewAppWatcher? _newApps;
     private static ProgramGate? _programGate;
     private static SiteRequestService? _siteRequests;
+    private static AppTimeRequestService? _appTimeRequests;
+    // PopupHost's exit code when the child pressed "Ask for more time" (WarningPopup.AskedForMoreTimeExitCode).
+    private const int PopupAskedForMoreTimeExitCode = 10;
+    // When a used-up app is opened again, the warning (with its button) comes back at most this often.
+    private static readonly TimeSpan ReopenWarningInterval = TimeSpan.FromMinutes(2);
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, DateTime> _lastLimitWarning = new(StringComparer.OrdinalIgnoreCase);
     private static AllowedAppTime? _allowedAppTime;
     private static MonitorAndControl.UI.TimeLeftTray? _timeLeftTray;
     private static LimitEnforcer? _enforcer;
@@ -522,6 +528,8 @@ internal static class Program
         _enforcer.OnAppKilled += OnAppKilled;
         _enforcer.OnAppKilled += (app) => Logger.Instance.Warn($"App killed: {app}");
         _enforcer.OnAppTerminatedBySchedule += ShowScheduleWarningPopup;
+        _enforcer.OnExceededAppReopened += ShowReopenedWarningPopup;
+        _appTimeRequests = new AppTimeRequestService(_db!, _enforcer);
         _enforcer.OnAppTerminatedBySchedule += (app) => Logger.Instance.Warn($"Schedule kill: {app}");
 
         _notifier = new NotificationService(_db!);
@@ -571,18 +579,47 @@ internal static class Program
         var webTask = Task.Run(() => StartWebServer(config));
     }
 
+    // Every signed-in Windows account runs its own DeviceMon, and only one of them can hold the
+    // dashboard port. The others keep trying, so when that account signs out (for example when
+    // its screen time ends) another one takes over instead of leaving the dashboard down until
+    // DeviceMon restarts.
+    private static readonly TimeSpan WebServerRetryDelay = TimeSpan.FromSeconds(10);
+
     private static async Task StartWebServer(AppConfig config)
     {
-        try
+        var token = _cts?.Token ?? CancellationToken.None;
+        var failures = 0;
+        while (!token.IsCancellationRequested)
         {
-            await DashboardServer.StartAsync(
-                _db!, _tracker!, _enforcer!, _scheduler!, _usageTracker!, _emailService!, config);
-        }
-        catch (Exception ex)
-        {
-            File.AppendAllText(
-                Path.Combine(Path.GetTempPath(), "SystemHelper_error.log"),
-                $"{DateTime.Now}: Web server error: {ex}");
+            try
+            {
+                await DashboardServer.StartAsync(
+                    _db!, _tracker!, _enforcer!, _scheduler!, _usageTracker!, _emailService!, config);
+                if (failures > 0)
+                    Logger.Instance.Info($"Dashboard started after {failures} attempt(s) while another session held port {config.DashboardPort}");
+                if (token.IsCancellationRequested)
+                    await DashboardServer.StopAsync();
+                return;
+            }
+            catch (Exception ex)
+            {
+                failures++;
+                // Log the first failure in full, then about once an hour, so a long wait does not fill the logs.
+                if (failures == 1 || failures % 360 == 0)
+                {
+                    Logger.Instance.Warn($"Dashboard could not start (attempt {failures}), trying again every {WebServerRetryDelay.TotalSeconds:0} s: {ex.Message}");
+                    try
+                    {
+                        File.AppendAllText(
+                            Path.Combine(Path.GetTempPath(), "SystemHelper_error.log"),
+                            $"{DateTime.Now}: Web server error (attempt {failures}): {ex}{Environment.NewLine}");
+                    }
+                    catch { }
+                }
+            }
+
+            try { await Task.Delay(WebServerRetryDelay, token); }
+            catch (OperationCanceledException) { return; }
         }
     }
 
@@ -644,6 +681,7 @@ internal static class Program
             var language = await _db.GetSettingAsync("UiLanguage", "en");
             var warningMsg = await _db!.GetWarningMessageAsync();
             var detail = await GetLimitResetDetailAsync(appName, language);
+            _lastLimitWarning[appName] = DateTime.UtcNow;
             ShowWarningPopup(
                 appName,
                 delaySeconds,
@@ -651,11 +689,42 @@ internal static class Program
                 Localization.Text("DailyLimitReached", language),
                 string.IsNullOrWhiteSpace(warningMsg) ? Localization.Text("LimitReachedMessage", language, appName) : warningMsg,
                 detail,
-                language);
+                language,
+                askForMoreTime: _appTimeRequests != null && await _appTimeRequests.CanAskAsync(appName));
         }
         catch (Exception ex)
         {
             Logger.Instance.Error($"Failed to show limit warning popup for {appName}: {ex.Message}");
+        }
+    }
+
+    // An app whose time is used up was opened again and closed at once. Before, that happened without a
+    // word, so the warning (and its "Ask for more time" button) was seen only once. Now it comes back, at
+    // most every couple of minutes, but only when the child can ask: otherwise it stays quiet as before.
+    private static async void ShowReopenedWarningPopup(string appName)
+    {
+        try
+        {
+            if (_appTimeRequests == null) return;
+            if (_lastLimitWarning.TryGetValue(appName, out var last) && DateTime.UtcNow - last < ReopenWarningInterval) return;
+            _lastLimitWarning[appName] = DateTime.UtcNow;
+            if (!await _db!.GetShowWarningAsync() || !await _appTimeRequests.CanAskAsync(appName)) return;
+            var language = await _db.GetSettingAsync("UiLanguage", "en");
+            var warningMsg = await _db.GetWarningMessageAsync();
+            var detail = await GetLimitResetDetailAsync(appName, language);
+            ShowWarningPopup(
+                appName,
+                0,
+                "", // the app is already closed: keep the window up for the button
+                Localization.Text("DailyLimitReached", language),
+                string.IsNullOrWhiteSpace(warningMsg) ? Localization.Text("LimitReachedMessage", language, appName) : warningMsg,
+                detail,
+                language,
+                askForMoreTime: true);
+        }
+        catch (Exception ex)
+        {
+            Logger.Instance.Error($"Failed to show the warning for reopened {appName}: {ex.Message}");
         }
     }
 
@@ -690,7 +759,8 @@ internal static class Program
         string reason,
         string message,
         string detail,
-        string language)
+        string language,
+        bool askForMoreTime = false)
     {
         try
         {
@@ -707,10 +777,11 @@ internal static class Program
                 detail,
                 closingTemplate = Localization.Text("ClosingInSeconds", language),
                 closedTemplate = Localization.Text("WasClosed", language),
-                closingNowText = Localization.Text("ClosingNow", language)
+                closingNowText = Localization.Text("ClosingNow", language),
+                askText = askForMoreTime ? MonitorAndControl.ScreenTime.ChildText.Get(language, MonitorAndControl.ScreenTime.ChildText.AppAskButton) : ""
             });
             var b64 = Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes(json));
-            Process.Start(new ProcessStartInfo
+            var popup = Process.Start(new ProcessStartInfo
             {
                 FileName = popupPath,
                 Arguments = b64,
@@ -718,11 +789,29 @@ internal static class Program
                 WindowStyle = ProcessWindowStyle.Hidden,
                 CreateNoWindow = true
             });
+            if (popup == null) return;
+            if (askForMoreTime) _ = WaitForAskAsync(popup, appName);
+            else popup.Dispose();
         }
         catch (Exception ex)
         {
             Logger.Instance.Error($"Failed to launch warning popup for {appName}: {ex.Message}");
         }
+    }
+
+    // The popup tells DeviceMon through its exit code that the child pressed "Ask for more time".
+    private static async Task WaitForAskAsync(Process popup, string appName)
+    {
+        try
+        {
+            using (popup)
+            {
+                await popup.WaitForExitAsync();
+                if (popup.ExitCode == PopupAskedForMoreTimeExitCode && _appTimeRequests != null)
+                    await _appTimeRequests.AskAsync(appName);
+            }
+        }
+        catch (Exception ex) { Logger.Instance.Warn($"Could not read the answer from the warning for {appName}: {ex.Message}"); }
     }
 
     private static async Task<string> GetLimitResetDetailAsync(string appName, string language)
@@ -836,6 +925,7 @@ internal static class Program
         _siteBlocking?.Dispose();
         _websiteTracker?.Dispose();
         _siteRequests?.Dispose();
+        _appTimeRequests?.Dispose();
         _programGate?.Dispose();
         _allowedAppTime?.Dispose();
         DashboardServer.LoginLockoutDetected = null;

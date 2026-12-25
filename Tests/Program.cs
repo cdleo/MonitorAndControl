@@ -98,7 +98,17 @@ var tests = new (string Name, Func<Task> Run)[]
     ("Limit enforcer can pause and resume enforcement", TestLimitEnforcerPauseResume),
     ("No signing key is committed to the repository", CodeSigningTests.NoSigningKeyIsCommittedToTheRepository),
     ("Sign script has no fallback certificate or command-line password", CodeSigningTests.SignScriptHasNoFallbackCertificateOrCommandLinePassword),
-    ("Code signing certificate loads from Base64 string", CodeSigningTests.Base64CertEnvironmentVariableFormat)
+    ("Code signing certificate loads from Base64 string", CodeSigningTests.Base64CertEnvironmentVariableFormat),
+    ("Only the login pages and translation files are served without signing in", LanguageAndPopupTests.PublicAssetsAreTheLoginPagesAndTranslations),
+    ("The login page and the language error are translated", LanguageAndPopupTests.LoginPageAndLanguageErrorsAreTranslated),
+    ("The limit warning popup shows every line in full", LanguageAndPopupTests.WarningPopupShowsEveryLineInFull),
+    ("The dashboard sign-in survives a DeviceMon restart and expires", DashboardSessionTests.SignInSurvivesARestartAndExpires),
+    ("The dashboard starts once another session lets go of the port", DashboardSessionTests.DashboardStartsOnceThePortIsFree),
+    ("Asking for more app time is recorded once and answered by bonus time or Not now", AppTimeRequestTests.AskingForMoreAppTimeIsAnsweredOnce),
+    ("More time can be asked for an app limited for one account", AppTimeRequestTests.MoreTimeCanBeAskedForAnAccountLimit),
+    ("Every message to the child is translated, with the same values", AppTimeRequestTests.ChildMessagesAreTranslated),
+    ("The dashboard texts for app time requests are translated", AppTimeRequestTests.DashboardTextsForRequestsAreTranslated),
+    ("The popup's ask button fits, ignores the keyboard and reports the press", AppTimeRequestTests.WarningPopupAskButtonFitsAndAnswers)
 };
 
 var failures = new List<string>();

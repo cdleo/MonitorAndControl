@@ -125,17 +125,17 @@ button:disabled {
 <main class="login-shell">
   <section class="login-story">
     <div class="story-brand">Monitor &amp; Control</div>
-    <h2>Clarity for parents. Freedom with boundaries.</h2>
-    <p>One private control center for healthy screen-time limits, schedules, and transparent activity.</p>
-    <div class="story-status"><i></i>Protected local dashboard</div>
+    <h2 data-i18n>Clarity for parents. Freedom with boundaries.</h2>
+    <p data-i18n>One private control center for healthy screen-time limits, schedules, and transparent activity.</p>
+    <div class="story-status"><i></i><span data-i18n>Protected local dashboard</span></div>
   </section>
   <section class="login">
-    <div class="logo">Secure access</div>
-    <h1>Welcome back</h1>
+    <div class="logo" data-i18n>Secure access</div>
+    <h1 data-i18n>Welcome back</h1>
     <form id="login-form">
-      <label for="password">Admin password</label>
+      <label for="password" data-i18n>Admin password</label>
       <input id="password" type="password" autocomplete="current-password" autofocus>
-      <button id="login-button" type="submit">Open control center</button>
+      <button id="login-button" type="submit" data-i18n>Open control center</button>
     </form>
     <div id="message" class="message"></div>
   </section>
@@ -145,19 +145,49 @@ const form = document.getElementById('login-form');
 const button = document.getElementById('login-button');
 const password = document.getElementById('password');
 const message = document.getElementById('message');
+let strings = {};
+
+function tr(text, vars) {
+  let value = strings[text] || text;
+  if (vars) Object.keys(vars).forEach(k => value = value.replace(`{${k}}`, vars[k]));
+  return value;
+}
+
+// Server errors arrive in English; the lockout one carries the seconds left.
+function translateError(text) {
+  const lockout = /^Too many failed login attempts\. Try again in (\d+) seconds\.$/.exec(text);
+  return lockout
+    ? tr('Too many failed login attempts. Try again in {seconds} seconds.', { seconds: lockout[1] })
+    : tr(text);
+}
+
+// The page starts in the language saved in Settings, like the dashboard (this browser's last one if DeviceMon is unreachable).
+async function loadLanguage(language) {
+  if (!language || language === 'en') return;
+  try {
+    const response = await fetch(`/i18n/${encodeURIComponent(language)}.json`, { cache: 'no-cache' });
+    if (!response.ok || !(response.headers.get('content-type') || '').includes('json')) return;
+    strings = await response.json();
+  } catch {
+    return;
+  }
+  document.documentElement.lang = language;
+  document.querySelectorAll('[data-i18n]').forEach(el => { el.textContent = tr(el.textContent.trim()); });
+}
 
 async function checkStatus() {
+  let status = null;
   try {
     const response = await fetch('/api/auth/status', { cache: 'no-store' });
-    if (!response.ok) return;
-    const status = await response.json();
-    if (!status.passwordSet) {
-      button.disabled = true;
-      password.disabled = true;
-      message.className = 'message error';
-      message.textContent = 'Admin password is not set. Open the dashboard locally before enabling remote access.';
-    }
+    if (response.ok) status = await response.json();
   } catch {
+  }
+  await loadLanguage(status?.uiLanguage || localStorage.getItem('uiLanguage'));
+  if (status && !status.passwordSet) {
+    button.disabled = true;
+    password.disabled = true;
+    message.className = 'message error';
+    message.textContent = tr('Admin password is not set. Open the dashboard locally before enabling remote access.');
   }
 }
 
@@ -182,7 +212,7 @@ form.addEventListener('submit', async event => {
       } catch {
       }
       message.className = 'message error';
-      message.textContent = error;
+      message.textContent = translateError(error);
       return;
     }
 

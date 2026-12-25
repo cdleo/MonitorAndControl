@@ -35,6 +35,9 @@ internal sealed class ScreenTimeService : IDisposable
     private readonly System.Collections.Concurrent.ConcurrentDictionary<string, DateTimeOffset> _exemptUntil = new();
     private readonly string _heartbeatPath;
     private readonly System.Threading.Timer _heartbeatTimer;
+    // The dashboard's language, for the messages shown to the child (DeviceMon sends it with the browser rules).
+    private readonly string _languagePath;
+    private volatile string _language = "en";
     // The check-in connects only to public addresses, also when a name resolves to a home-network one.
     private readonly HttpClient _http = new(new SocketsHttpHandler
     {
@@ -113,6 +116,8 @@ internal sealed class ScreenTimeService : IDisposable
         PrepareDirectory();
         _sites = new BrowserPolicy(Path.Combine(protectedDirectory, "site-blocklist.json"), log);
         _heartbeatPath = Path.Combine(protectedDirectory, "heartbeat.json");
+        _languagePath = Path.Combine(protectedDirectory, "language.json");
+        _language = ReadLanguage();
         CheckTimeZone();
         _activeSids = ActiveSids();
         ApplySiteBlocking();
@@ -232,11 +237,12 @@ internal sealed class ScreenTimeService : IDisposable
                     PersistUsage(tick, force: true);
                     _log($"Screen-time: break for {policy.UserSid} until {usage.BreakUntilUtc:O}.");
                     foreach (var session in userSessions.Where(s => s.Unlocked))
-                        ScreenTimeWindows.Warn(session.SessionId, $"Time for a {policy.BreakMinutes}-minute break. The PC locks now and can be used again at {ParentClock.ToRuleTime(usage.BreakUntilUtc!.Value):HH:mm}.");
+                        Tell(session.SessionId, ChildText.BreakNow, ChildText.Minutes(_language, policy.BreakMinutes),
+                            $"{ParentClock.ToRuleTime(usage.BreakUntilUtc!.Value):HH:mm}");
                 }
                 else if (warnMinutes > 0)
                     foreach (var session in userSessions.Where(s => s.Unlocked))
-                        ScreenTimeWindows.Warn(session.SessionId, $"A {policy.BreakMinutes}-minute break starts in about {warnMinutes} minute(s). Save your work.");
+                        Tell(session.SessionId, ChildText.BreakSoon, ChildText.Minutes(_language, policy.BreakMinutes), ChildText.Minutes(_language, warnMinutes));
             }
             // A parent's "lock now" or a break: keep the account at the sign-in screen (programs keep running)
             // until the time is up. Signing back in just gets it locked again a few seconds later.
@@ -285,17 +291,16 @@ internal sealed class ScreenTimeService : IDisposable
                         if (bedThreshold > 0 && !bedSent.Contains(bedThreshold) && (threshold == 0 || untilBed * 60 < remaining))
                         {
                             bedSent.Add(bedThreshold);
-                            ScreenTimeWindows.Warn(session.SessionId,
-                                $"Bedtime in about {untilBed} minute(s). Save your work - you will be signed out then.");
+                            Tell(session.SessionId, ChildText.BedtimeSoon, ChildText.Minutes(_language, untilBed!.Value));
                         }
                         else if (threshold > 0 && !sent.Contains(threshold))
                         {
                             sent.Add(threshold);
-                            var text = $"About {Math.Ceiling(remaining / 60.0)} minute(s) of PC time left today. Save your work - you will be signed out when time runs out.";
+                            var text = ChildText.Get(_language, ChildText.PcTimeEndsSoon, ChildText.Minutes(_language, (long)Math.Ceiling(remaining / 60.0)));
                             // At the 5 minute warning the child may ask for more time. The question is
                             // a Yes/No box, so it runs off the timer thread while it waits for an answer.
                             if (threshold == 5) AskForMoreTime(session.SessionId, policy, text);
-                            else ScreenTimeWindows.Warn(session.SessionId, text);
+                            else ScreenTimeWindows.Warn(session.SessionId, ChildText.Get(_language, ChildText.Title), text);
                         }
                     }
                 }
@@ -388,7 +393,7 @@ internal sealed class ScreenTimeService : IDisposable
                 ProgramApprovals.Decide(programs, key, allow: false);
                 ProgramApprovals.Write(programs);
                 _log($"The parent kept the program {key} blocked.");
-                if (wasWaiting) TellAccount(entry.UserSid, $"Your parent did not allow {ProgramLabel(entry)}.");
+                if (wasWaiting) TellAccount(entry.UserSid, ChildText.ProgramDenied, ProgramLabel(entry));
                 return ScreenTimeReply.Success(new { blocked = true, wasWaiting });
             }
             default: // program-request
@@ -430,14 +435,48 @@ internal sealed class ScreenTimeService : IDisposable
 
     private static string ProgramLabel(ProgramEntry entry) => entry.Display.Length > 0 ? entry.Display : entry.Name;
 
-    private void TellAccount(string sid, string text)
+    private void TellAccount(string sid, string key, params object[] args)
     {
         try
         {
             foreach (var session in ScreenTimeWindows.Sessions().Where(s => s.Sid == sid && s.Unlocked))
-                ScreenTimeWindows.Warn(session.SessionId, text);
+                Tell(session.SessionId, key, args);
         }
         catch (Exception ex) { _log("Could not show a message: " + ex.Message); }
+    }
+
+    /// <summary>Shows one of the child's messages (ChildText) on a session's desktop, in the dashboard's language.</summary>
+    private void Tell(int sessionId, string key, params object[] args)
+    {
+        var language = _language;
+        ScreenTimeWindows.Warn(sessionId, ChildText.Get(language, ChildText.Title), ChildText.Get(language, key, args));
+    }
+
+    // Until DeviceMon has sent the dashboard's language, the language Windows was installed in.
+    private string ReadLanguage()
+    {
+        try
+        {
+            if (File.Exists(_languagePath))
+            {
+                using var doc = JsonDocument.Parse(File.ReadAllText(_languagePath));
+                if (doc.RootElement.TryGetProperty("language", out var value) && ChildText.IsSupported(value.GetString()))
+                    return ChildText.Normalize(value.GetString());
+            }
+        }
+        catch (Exception ex) { _log("Message language could not be read: " + ex.Message); }
+        return ChildText.Normalize(System.Globalization.CultureInfo.InstalledUICulture.TwoLetterISOLanguageName);
+    }
+
+    private void SetLanguage(string? language)
+    {
+        if (!ChildText.IsSupported(language)) return; // an older DeviceMon sends none
+        var code = ChildText.Normalize(language);
+        if (code == _language && File.Exists(_languagePath)) return;
+        _language = code;
+        try { ScreenTimeFiles.WriteAtomic(_languagePath, new { language = code }); }
+        catch (Exception ex) { _log("Message language could not be saved: " + ex.Message); }
+        _log($"Messages to the child are now shown in \"{code}\".");
     }
 
     private static object DescribePrograms()
@@ -462,11 +501,11 @@ internal sealed class ScreenTimeService : IDisposable
         {
             try
             {
-                if (!ScreenTimeWindows.Ask(sessionId, text + " Ask your parent for more time?")) return;
+                var language = _language;
+                if (!ScreenTimeWindows.Ask(sessionId, ChildText.Get(language, ChildText.Title), text + " " + ChildText.Get(language, ChildText.AskForPcTime))) return;
                 var added = TimeRequestStore.Add(sid, name, DateTimeOffset.UtcNow);
                 _log(added ? $"Screen-time: {name} asked for more time." : $"Screen-time: {name} asked again; a request is already waiting.");
-                ScreenTimeWindows.Warn(sessionId, added ? "Your parent has been asked. You will be told if they add time."
-                                                       : "Your parent has already been asked. Please wait for their answer.");
+                Tell(sessionId, added ? ChildText.PcTimeAsked : ChildText.PcTimeAlreadyAsked);
             }
             catch (Exception ex) { _log("Screen-time: could not record the request: " + ex.Message); }
             finally { lock (_asking) _asking.Remove(sessionId); }
@@ -551,7 +590,7 @@ internal sealed class ScreenTimeService : IDisposable
                     try
                     {
                         foreach (var session in ScreenTimeWindows.Sessions().Where(s => s.Unlocked))
-                            ScreenTimeWindows.Warn(session.SessionId, $"Homework mode is on until {ParentClock.ToRuleTime(state.UntilUtc!.Value):HH:mm}. Games and entertainment are blocked until then.");
+                            Tell(session.SessionId, ChildText.HomeworkOn, $"{ParentClock.ToRuleTime(state.UntilUtc!.Value):HH:mm}");
                     }
                     catch { /* the mode is on even if the message cannot be shown */ }
                     return ScreenTimeReply.Success(new { untilUtc = state.UntilUtc });
@@ -564,6 +603,7 @@ internal sealed class ScreenTimeService : IDisposable
                     // UserSid is the calling account, filled in by the control server (never taken from the message).
                     var ownBlocked = SiteBlocking.NormalizeAll(request.AccountBlockedHosts);
                     var ownAllowed = SiteBlocking.NormalizeAll(request.AccountAllowedHosts);
+                    SetLanguage(request.UiLanguage);
                     if (_sites.SetReported(hosts, allowed, request.AllowOnly, request.SafeBrowsing, request.UserSid, ownBlocked, ownAllowed))
                     {
                         _log($"Site blocking: {hosts.Count} website(s) blocked, {(request.AllowOnly ? allowed.Count + " allowed (only listed sites may open)" : "all others allowed")}, safe browsing {(request.SafeBrowsing ? "on" : "off")}" +
@@ -619,7 +659,7 @@ internal sealed class ScreenTimeService : IDisposable
                         try
                         {
                             foreach (var session in ScreenTimeWindows.Sessions().Where(s => s.Sid == request.UserSid && s.Unlocked))
-                                ScreenTimeWindows.Warn(session.SessionId, "Your parent did not add more time this time.");
+                                Tell(session.SessionId, ChildText.PcTimeDeclined);
                         }
                         catch { /* the answer is recorded even if the message cannot be shown */ }
                     }
@@ -667,7 +707,7 @@ internal sealed class ScreenTimeService : IDisposable
                         var entry = ProgramApprovals.Decide(programs, ProgramApprovals.Key(request.ProgramName)!, allow: true)!;
                         ProgramApprovals.Write(programs);
                         _log($"The parent allowed the program {entry.Name}.");
-                        TellAccount(entry.UserSid, $"Your parent allowed {ProgramLabel(entry)}. You can open it now.");
+                        TellAccount(entry.UserSid, ChildText.ProgramAllowed, ProgramLabel(entry));
                     }
                     else if (request.Operation == "homework-stop")
                     {
@@ -729,6 +769,9 @@ internal sealed class ScreenTimeService : IDisposable
                     {
                         try { TimeRequestStore.Resolve(policy.UserSid); } catch (Exception ex) { _log("Screen-time: could not close request: " + ex.Message); }
                     }
+                    // "You will be told if they add time": tell the child how much was added.
+                    if (policy.Enabled && request.BonusMinutes > previousBonus)
+                        TellAccount(policy.UserSid, ChildText.PcTimeAdded, ChildText.Minutes(_language, request.BonusMinutes - previousBonus));
                     File.AppendAllText(Path.Combine(ScreenTimeFiles.DirectoryPath, "admin-audit.log"),
                         $"{DateTimeOffset.Now:o} {(viaRemote ? "Remote PIN authorized" : "Windows admin authorized")} policy for {policy.UserSid}; minutes={policy.DailyMinutes}; weekend={policy.WeekendMinutes}; bedtime={policy.BedtimeStart}-{policy.BedtimeEnd}/{policy.WeekendBedtimeStart}; break={policy.BreakAfterMinutes}/{policy.BreakMinutes}; lockUntil={policy.LockUntilUtc:o}; enabled={policy.Enabled}; bonus={policy.BonusMinutes}{Environment.NewLine}");
                     return ScreenTimeReply.Success(new { saved = true, userSid = policy.UserSid });

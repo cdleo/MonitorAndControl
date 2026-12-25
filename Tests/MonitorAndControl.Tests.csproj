@@ -10,6 +10,8 @@
 
   <ItemGroup>
     <ProjectReference Include="..\MonitorAndControl.csproj" />
+    <!-- The limit warning popup, to check its layout. -->
+    <ProjectReference Include="..\PopupHost\PopupHost.csproj" />
   </ItemGroup>
 
   <ItemGroup>
