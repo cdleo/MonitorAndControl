@@ -421,11 +421,11 @@ public static class InstallerLocalization
     public static string RuntimeInstallFailed(string name, string message, string logFile) =>
         Language switch
         {
-            "es" => $"No se pudo instalar {name} ({message}). Instálalo desde https://dotnet.microsoft.com/download/dotnet/8.0 y ejecuta la instalación de nuevo. Registro del instalador: {logFile}",
-            "de" => $"{name} konnte nicht installiert werden ({message}). Installieren Sie es von https://dotnet.microsoft.com/download/dotnet/8.0 und führen Sie das Setup erneut aus. Protokoll: {logFile}",
-            "fr" => $"Impossible d'installer {name} ({message}). Installez-le depuis https://dotnet.microsoft.com/download/dotnet/8.0 et relancez l'installation. Journal : {logFile}",
-            "ru" => $"Не удалось установить {name} ({message}). Установите его с https://dotnet.microsoft.com/download/dotnet/8.0 и запустите установку снова. Журнал: {logFile}",
-            _ => $"Could not install the {name} ({message}). Install it from https://dotnet.microsoft.com/download/dotnet/8.0 and run setup again. Runtime installer log: {logFile}"
+            "es" => $"No se pudo instalar {name} ({message}). Instálalo desde https://dotnet.microsoft.com/download/dotnet/10.0 y ejecuta la instalación de nuevo. Registro del instalador: {logFile}",
+            "de" => $"{name} konnte nicht installiert werden ({message}). Installieren Sie es von https://dotnet.microsoft.com/download/dotnet/10.0 und führen Sie das Setup erneut aus. Protokoll: {logFile}",
+            "fr" => $"Impossible d'installer {name} ({message}). Installez-le depuis https://dotnet.microsoft.com/download/dotnet/10.0 et relancez l'installation. Journal : {logFile}",
+            "ru" => $"Не удалось установить {name} ({message}). Установите его с https://dotnet.microsoft.com/download/dotnet/10.0 и запустите установку снова. Журнал: {logFile}",
+            _ => $"Could not install the {name} ({message}). Install it from https://dotnet.microsoft.com/download/dotnet/10.0 and run setup again. Runtime installer log: {logFile}"
         };
 
     public static string NoPayload =>

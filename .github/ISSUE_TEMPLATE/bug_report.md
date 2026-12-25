@@ -25,7 +25,7 @@ If applicable, add screenshots.
 
 **Environment (please complete):**
 - Windows version: [e.g. Windows 11 23H2]
-- .NET Runtime version (if building from source): [e.g. 8.0.x]
+- .NET Runtime version (if building from source): [e.g. 10.0.x]
 - App version or commit hash: [e.g. v1.0 or a44229e]
 
 **Logs**

@@ -1,6 +1,6 @@
 # ParentNotifier.ps1
 # Run this on YOUR PC to receive popup notifications when limits are hit.
-# Requires PowerShell 5.1+ and .NET 8 Runtime.
+# Requires Windows PowerShell 5.1 (it uses the .NET Framework built into Windows).
 #
 # Usage: .\ParentNotifier.ps1
 # Then set webhook URL in dashboard to: http://YOUR_PC_IP:9999/hook?token=YOUR_SECRET

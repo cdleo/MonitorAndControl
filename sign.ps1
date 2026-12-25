@@ -14,7 +14,7 @@
 .EXAMPLE
     .\sign.ps1 -Path ".\publish\DeviceMon.exe"
     .\sign.ps1 -Path (Get-ChildItem .\publish\*.exe)
-    .\sign.ps1 -Path ".\Installer\bin\Release\net8.0-windows\win-x64\MonitorAndControlSetup.exe" -Verify
+    .\sign.ps1 -Path ".\Installer\bin\Release\net10.0-windows\win-x64\MonitorAndControlSetup.exe" -Verify
 #>
 [CmdletBinding()]
 param(

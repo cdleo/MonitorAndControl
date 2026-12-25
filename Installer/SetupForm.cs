@@ -6,7 +6,7 @@ namespace MonitorAndControl.Installer;
 
 /// <summary>
 /// The setup window: status line, progress bar and a live log. Setup itself is
-/// self-contained (it runs on a PC with no .NET). DeviceMon needs the .NET 8 Desktop
+/// self-contained (it runs on a PC with no .NET). DeviceMon needs the .NET 10 Desktop
 /// and ASP.NET Core runtimes, so any that are missing are downloaded from Microsoft,
 /// signature-checked and installed first.
 /// </summary>
@@ -14,8 +14,8 @@ internal sealed class SetupForm : Form
 {
     private static readonly (string Framework, string Name, string Url)[] RequiredRuntimes =
     {
-        ("Microsoft.WindowsDesktop.App", ".NET 8 Desktop Runtime", "https://aka.ms/dotnet/8.0/windowsdesktop-runtime-win-x64.exe"),
-        ("Microsoft.AspNetCore.App", "ASP.NET Core 8 Runtime", "https://aka.ms/dotnet/8.0/aspnetcore-runtime-win-x64.exe"),
+        ("Microsoft.WindowsDesktop.App", ".NET 10 Desktop Runtime", "https://aka.ms/dotnet/10.0/windowsdesktop-runtime-win-x64.exe"),
+        ("Microsoft.AspNetCore.App", "ASP.NET Core 10 Runtime", "https://aka.ms/dotnet/10.0/aspnetcore-runtime-win-x64.exe"),
     };
 
     private static readonly TimeSpan RuntimeInstallTimeout = TimeSpan.FromMinutes(20);
@@ -239,7 +239,7 @@ internal sealed class SetupForm : Form
     private static bool HasRuntime(string framework)
     {
         string root = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "dotnet", "shared", framework);
-        return Directory.Exists(root) && Directory.EnumerateDirectories(root, "8.*").Any();
+        return Directory.Exists(root) && Directory.EnumerateDirectories(root, "10.*").Any();
     }
 
     private async Task InstallRuntimeAsync(string name, string url, string workDir)

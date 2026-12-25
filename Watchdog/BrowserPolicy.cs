@@ -125,6 +125,34 @@ internal sealed class BrowserPolicy
         Save();
     }
 
+    /// <summary>
+    /// Takes out of every browser's policy what DeviceMon put there (blocked and allowed sites, forced
+    /// SafeSearch / YouTube Restricted Mode), leaving entries that were there before alone. Used when
+    /// GameHost is uninstalled, with the service already stopped so nothing puts them back.
+    /// Returns false when some part could not be removed; that part stays recorded, so a retry still finds it.
+    /// </summary>
+    internal bool RemoveAll()
+    {
+        _state.Reported = new();
+        _state.ReportedAllowed = new();
+        _state.ReportedAllowOnly = false;
+        _state.ReportedSafe = false;
+        _state.Accounts = new();
+        var ok = true;
+        using var machine = RegistryKey.OpenBaseKey(RegistryHive.LocalMachine, RegistryView.Registry64);
+        foreach (var target in Targets)
+        {
+            try { ApplyList(machine, target, target.BlockKey, new()); }
+            catch (Exception ex) { ok = false; _log($"Site blocking: could not remove the block list in {target.Root}: {ex.Message}"); }
+            try { ApplyList(machine, target, target.AllowKey, new()); }
+            catch (Exception ex) { ok = false; _log($"Site blocking: could not remove the allow list in {target.Root}: {ex.Message}"); }
+            try { ApplySafe(machine, target, on: false); }
+            catch (Exception ex) { ok = false; _log($"Site blocking: could not undo safe browsing in {target.Root}: {ex.Message}"); }
+        }
+        Save();
+        return ok;
+    }
+
     private static List<string> BlockEntries(Target target, PolicyPlan plan)
     {
         var entries = target.Firefox ? SiteBlocking.FirefoxEntries(plan.BlockHosts) : SiteBlocking.ChromiumEntries(plan.BlockHosts);

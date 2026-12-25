@@ -2,7 +2,7 @@
 
   <PropertyGroup>
     <OutputType>Exe</OutputType>
-    <TargetFramework>net8.0-windows</TargetFramework>
+    <TargetFramework>net10.0-windows</TargetFramework>
     <RuntimeIdentifier>win-x64</RuntimeIdentifier>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
@@ -10,6 +10,13 @@
 
   <ItemGroup>
     <ProjectReference Include="..\MonitorAndControl.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- MimeKit asks for System.Security.Cryptography.Pkcs 10.0.0, which has known vulnerabilities.
+         DeviceMon gets the patched copy from the Windows Desktop runtime; this project does not
+         reference that runtime, so it would get the 10.0.0 package. Pin a patched one. -->
+    <PackageReference Include="System.Security.Cryptography.Pkcs" Version="10.0.16" />
   </ItemGroup>
 
   <ItemGroup>

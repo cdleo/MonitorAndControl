@@ -1,6 +1,6 @@
 # Publish DeviceMon as framework-dependent (2 MB)
-# Requires .NET 8 Runtime on target PC:
-# https://dotnet.microsoft.com/en-us/download/dotnet/8.0
+# Requires the .NET 10 Desktop and ASP.NET Core runtimes on the target PC (Setup installs them):
+# https://dotnet.microsoft.com/en-us/download/dotnet/10.0
 
 [CmdletBinding()]
 param(
@@ -11,7 +11,7 @@ param(
 
 $ErrorActionPreference = 'Stop'
 
-$publishDir = Join-Path $PSScriptRoot 'bin\Release\net8.0-windows\win-x64\publish'
+$publishDir = Join-Path $PSScriptRoot 'bin\Release\net10.0-windows\win-x64\publish'
 
 # Clean stale obj dirs to avoid duplicate assembly attribute issues
 Get-ChildItem -Path $PSScriptRoot -Recurse -Directory -Filter obj -Depth 1 | Remove-Item -Recurse -Force
@@ -49,7 +49,7 @@ if (-not $SkipSigning) {
 # Single-file installer: embeds the whole publish folder so the customer only needs
 # MonitorAndControlSetup.exe. It is written next to (not into) the publish folder so it is
 # not shipped inside DeviceMon.zip.
-$installerDir = Join-Path $PSScriptRoot 'bin\Release\net8.0-windows\win-x64\installer'
+$installerDir = Join-Path $PSScriptRoot 'bin\Release\net10.0-windows\win-x64\installer'
 $payloadZip = Join-Path ([IO.Path]::GetTempPath()) 'MonitorAndControlSetup-payload.zip'
 if (Test-Path -LiteralPath $installerDir) { Remove-Item -LiteralPath $installerDir -Recurse -Force }
 if (Test-Path -LiteralPath $payloadZip) { Remove-Item -LiteralPath $payloadZip -Force }
