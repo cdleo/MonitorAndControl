@@ -617,71 +617,9 @@ internal sealed class WatchdogService : ServiceBase
             return;
         }
 
-        if (!NativeMethods.WTSQueryUserToken(sessionId, out var userToken))
-            throw new Win32Exception(Marshal.GetLastWin32Error(), "WTSQueryUserToken failed");
-
-        try
-        {
-            var sa = new NativeMethods.SECURITY_ATTRIBUTES { nLength = Marshal.SizeOf<NativeMethods.SECURITY_ATTRIBUTES>() };
-            if (!NativeMethods.DuplicateTokenEx(
-                    userToken,
-                    NativeMethods.TOKEN_ALL_ACCESS,
-                    ref sa,
-                    NativeMethods.SECURITY_IMPERSONATION_LEVEL.SecurityIdentification,
-                    NativeMethods.TOKEN_TYPE.TokenPrimary,
-                    out var primaryToken))
-                throw new Win32Exception(Marshal.GetLastWin32Error(), "DuplicateTokenEx failed");
-
-            try
-            {
-                if (!NativeMethods.CreateEnvironmentBlock(out var environment, primaryToken, false))
-                    environment = IntPtr.Zero;
-
-                try
-                {
-                    var startupInfo = new NativeMethods.STARTUPINFO();
-                    startupInfo.cb = Marshal.SizeOf<NativeMethods.STARTUPINFO>();
-                    startupInfo.lpDesktop = "winsta0\\default";
-
-                    var processInfo = new NativeMethods.PROCESS_INFORMATION();
-                    var commandLine = $"\"{_options.MonitorPath}\" --autostart";
-                    var workingDirectory = Path.GetDirectoryName(_options.MonitorPath) ?? AppContext.BaseDirectory;
-
-                    var created = NativeMethods.CreateProcessAsUser(
-                        primaryToken,
-                        null,
-                        commandLine,
-                        IntPtr.Zero,
-                        IntPtr.Zero,
-                        false,
-                        NativeMethods.CREATE_UNICODE_ENVIRONMENT,
-                        environment,
-                        workingDirectory,
-                        ref startupInfo,
-                        out processInfo);
-
-                    if (!created)
-                        throw new Win32Exception(Marshal.GetLastWin32Error(), "CreateProcessAsUser failed");
-
-                    NativeMethods.CloseHandle(processInfo.hThread);
-                    NativeMethods.CloseHandle(processInfo.hProcess);
-                    Log("Monitor launched in active user session.");
-                }
-                finally
-                {
-                    if (environment != IntPtr.Zero)
-                        NativeMethods.DestroyEnvironmentBlock(environment);
-                }
-            }
-            finally
-            {
-                NativeMethods.CloseHandle(primaryToken);
-            }
-        }
-        finally
-        {
-            NativeMethods.CloseHandle(userToken);
-        }
+        var (process, _) = SessionLauncher.Start(sessionId, _options.MonitorPath, "--autostart");
+        process.Dispose();
+        Log("Monitor launched in active user session.");
     }
 
     /// <summary>

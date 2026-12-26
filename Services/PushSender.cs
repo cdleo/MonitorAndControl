@@ -90,9 +90,18 @@ public sealed class PushSender
     {
         var custom = (await _db.GetSettingAsync("PublicDashboardUrl", "")).Trim();
         if (custom.Length > 0) return BuildBase(custom);
-        var config = Program.GetConfig();
-        return config.EnableRemoteDashboard ? BuildBase($"http://{Environment.MachineName}:{config.DashboardPort}") : null;
+        return AutomaticBase(Program.GetConfig());
     }
+
+    /// <summary>
+    /// The link when the parent set none: this PC's address on the home network, because a phone usually cannot
+    /// resolve the Windows name of the PC (it can when nothing better is found). Worked out again for every alert,
+    /// so a new address from the router is picked up. Null when the dashboard only listens on this PC.
+    /// </summary>
+    public static string? AutomaticBase(Models.AppConfig config) =>
+        config.EnableRemoteDashboard
+            ? BuildBase($"http://{LanAddress.Find(config.DashboardBindAddress) ?? Environment.MachineName}:{config.DashboardPort}")
+            : null;
 
     private async Task<string?> LinkAsync(string? page)
     {

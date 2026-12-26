@@ -465,6 +465,7 @@ internal static class Program
 
         if (string.IsNullOrEmpty(await _db.GetSettingAsync("KillDelaySeconds", "")))
             await _db.SetKillDelayAsync(config.KillDelaySeconds);
+        await _db.MoveToNewKillDelayDefaultAsync();
         if (string.IsNullOrEmpty(await _db.GetSettingAsync("ShowWarning", "")))
             await _db.SetShowWarningAsync(config.ShowWarningOnChildPc);
         if (string.IsNullOrEmpty(await _db.GetSettingAsync("HotKeyModifiers", "")))

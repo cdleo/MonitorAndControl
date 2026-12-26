@@ -27,6 +27,22 @@ public static class ChildText
     public const string ProgramAllowed = "ProgramAllowed";
     public const string HomeworkOn = "HomeworkOn";
 
+    // The PIN box shown before signing out at bedtime or when PC time is used up (SignInPassStore)
+    public const string PcTimeUsedUp = "PcTimeUsedUp";
+    public const string PinPrompt = "PinPrompt";
+    public const string PinLabel = "PinLabel";
+    public const string PinTimeLabel = "PinTimeLabel";
+    public const string PinAllowButton = "PinAllowButton";
+    public const string PinSigningOut = "PinSigningOut";
+    public const string PinTooShort = "PinTooShort";
+    public const string PinChecking = "PinChecking";
+    public const string PinWrong = "PinWrong";
+    public const string PinLocked = "PinLocked";
+    public const string PinUnavailable = "PinUnavailable";
+    public const string PinAllowed = "PinAllowed";
+    public const string PinPassEndsSoon = "PinPassEndsSoon";
+    public const string PinPassUntilLine = "PinPassUntilLine";
+
     // New programs and websites (shown by DeviceMon)
     public const string ProgramNotAllowed = "ProgramNotAllowed";
     public const string ProgramIsNew = "ProgramIsNew";
@@ -199,6 +215,71 @@ public static class ChildText
             "Der Hausaufgabenmodus ist bis {0} Uhr aktiv. Bis dahin sind Spiele und Unterhaltung gesperrt.",
             "Le mode devoirs est actif jusqu'à {0}. Les jeux et les divertissements sont bloqués jusque-là.",
             "Режим уроков включен до {0}. До этого времени игры и развлечения заблокированы."),
+
+        [PcTimeUsedUp] = T(
+            "Your PC time for today is used up.",
+            "Se terminó tu tiempo de PC de hoy.",
+            "Deine PC-Zeit für heute ist aufgebraucht.",
+            "Votre temps PC pour aujourd'hui est écoulé.",
+            "Время за ПК на сегодня закончилось."),
+        [PinPrompt] = T(
+            "If your parent is with you, they can type the PIN here to give you more time.",
+            "Si tus padres están contigo, pueden escribir el PIN aquí para darte más tiempo.",
+            "Wenn deine Eltern bei dir sind, können sie hier die PIN eingeben, um dir mehr Zeit zu geben.",
+            "Si vos parents sont avec vous, ils peuvent saisir le code PIN ici pour vous donner plus de temps.",
+            "Если родители рядом, они могут ввести здесь PIN-код, чтобы дать вам больше времени."),
+        [PinLabel] = T("Parent's PIN", "PIN de tus padres", "PIN deiner Eltern", "Code PIN des parents", "PIN-код родителей"),
+        [PinTimeLabel] = T("More time", "Más tiempo", "Mehr Zeit", "Temps supplémentaire", "Дополнительное время"),
+        [PinAllowButton] = T("Allow", "Permitir", "Erlauben", "Autoriser", "Разрешить"),
+        [PinSigningOut] = T(
+            "Signing out in {0} seconds.",
+            "La sesión se cerrará en {0} segundos.",
+            "Abmeldung in {0} Sekunden.",
+            "Fermeture de la session dans {0} secondes.",
+            "Сеанс завершится через {0} с."),
+        [PinTooShort] = T(
+            "The PIN has at least {0} characters.",
+            "El PIN tiene al menos {0} caracteres.",
+            "Die PIN hat mindestens {0} Zeichen.",
+            "Le code PIN comporte au moins {0} caractères.",
+            "PIN-код содержит не менее {0} символов."),
+        [PinChecking] = T("Checking...", "Comprobando...", "Wird geprüft...", "Vérification...", "Проверка..."),
+        [PinWrong] = T(
+            "Wrong PIN. Attempts left: {0}.",
+            "PIN incorrecto. Intentos restantes: {0}.",
+            "Falsche PIN. Verbleibende Versuche: {0}.",
+            "Code PIN incorrect. Essais restants : {0}.",
+            "Неверный PIN-код. Осталось попыток: {0}."),
+        [PinLocked] = T(
+            "Too many wrong attempts. The PIN can be used again at {0}.",
+            "Demasiados intentos incorrectos. El PIN se podrá volver a usar a las {0}.",
+            "Zu viele falsche Versuche. Die PIN kann ab {0} Uhr wieder benutzt werden.",
+            "Trop d'essais incorrects. Le code PIN pourra être réutilisé à {0}.",
+            "Слишком много неверных попыток. PIN-код можно будет снова использовать в {0}."),
+        [PinUnavailable] = T(
+            "The PIN cannot be checked right now.",
+            "Ahora no se puede comprobar el PIN.",
+            "Die PIN kann gerade nicht geprüft werden.",
+            "Le code PIN ne peut pas être vérifié pour le moment.",
+            "Сейчас нельзя проверить PIN-код."),
+        [PinAllowed] = T(
+            "Done. You can use the PC until {0}.",
+            "Listo. Puedes usar la PC hasta las {0}.",
+            "Erledigt. Du kannst den PC bis {0} Uhr benutzen.",
+            "C'est fait. Vous pouvez utiliser le PC jusqu'à {0}.",
+            "Готово. Компьютером можно пользоваться до {0}."),
+        [PinPassEndsSoon] = T(
+            "Your extra time ends in about {0}. Save your work - you will be signed out then.",
+            "Tu tiempo extra termina en aproximadamente {0}. Guarda tu trabajo: en ese momento se cerrará tu sesión.",
+            "Deine zusätzliche Zeit endet in etwa {0}. Speichere deine Arbeit – dann wirst du abgemeldet.",
+            "Votre temps supplémentaire se termine dans environ {0}. Enregistrez votre travail : votre session sera alors fermée.",
+            "Дополнительное время закончится примерно через {0}. Сохраните свою работу: тогда сеанс будет завершен."),
+        [PinPassUntilLine] = T(
+            "Extra time from your parent until {0}.",
+            "Tiempo extra de tus padres hasta las {0}.",
+            "Zusätzliche Zeit von deinen Eltern bis {0} Uhr.",
+            "Temps supplémentaire accordé par vos parents jusqu'à {0}.",
+            "Дополнительное время от родителей до {0}."),
 
         [ProgramNotAllowed] = T(
             "Your parent has not allowed {0} on this PC.",

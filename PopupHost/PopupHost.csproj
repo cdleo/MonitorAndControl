@@ -12,4 +12,9 @@
     <FileVersion>1.14.0.0</FileVersion>
   </PropertyGroup>
 
+  <ItemGroup>
+    <!-- The tests read the sign-in PIN box's arguments the way PopupHost does. -->
+    <InternalsVisibleTo Include="MonitorAndControl.Tests" />
+  </ItemGroup>
+
 </Project>

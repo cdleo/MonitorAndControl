@@ -13,6 +13,10 @@ static class Program
 
         try
         {
+            // Opened by the GameHost service just before it signs the account out (bedtime, PC time used up).
+            if (args.Length == 2 && args[0] == "--signin-pin")
+                return RunSignInPin(args[1]);
+
             var json = System.Text.Encoding.UTF8.GetString(Convert.FromBase64String(args[0]));
             using var doc = JsonDocument.Parse(json);
             var root = doc.RootElement;
@@ -59,5 +63,30 @@ static class Program
             catch { }
             return 0;
         }
+    }
+
+    private static int RunSignInPin(string encoded)
+    {
+        var texts = ReadSignInPinTexts(encoded, out var unavailableText);
+        using var form = new SignInPinForm(texts, (pin, minutes) => PinClient.SendAsync(pin, minutes, unavailableText));
+        Application.Run(form);
+        return 0;
+    }
+
+    internal static SignInPinTexts ReadSignInPinTexts(string encoded, out string unavailableText)
+    {
+        var json = System.Text.Encoding.UTF8.GetString(Convert.FromBase64String(encoded));
+        using var doc = JsonDocument.Parse(json);
+        var root = doc.RootElement;
+        string Text(string name) => root.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.String ? value.GetString() ?? "" : "";
+        var choices = root.GetProperty("choices").EnumerateArray()
+            .Select(c => (c.GetProperty("minutes").GetInt32(), c.GetProperty("text").GetString() ?? ""))
+            .ToList();
+        unavailableText = Text("unavailableText");
+        return new SignInPinTexts(
+            Text("title"), Text("heading"), Text("message"), Text("pinLabel"), Text("timeLabel"), Text("allowText"),
+            Text("countdownTemplate"), Text("tooShortText"), Text("checkingText"),
+            root.GetProperty("seconds").GetInt32(), root.GetProperty("minLength").GetInt32(), choices,
+            root.GetProperty("defaultMinutes").GetInt32());
     }
 }

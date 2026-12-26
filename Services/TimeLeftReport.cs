@@ -12,7 +12,8 @@ public static class TimeLeftReport
 
     /// <summary>Pure formatting, so it can be tested without a database or a screen.</summary>
     public static TimeLeftView Build(long? pcRemainingSeconds, int? minutesToBedtime, bool inBedtime, DateTimeOffset? lockedUntil,
-        DateTimeOffset? homeworkUntil, IEnumerable<(string App, long Used, long Max)> apps, DateTimeOffset now, string? language = "en")
+        DateTimeOffset? homeworkUntil, IEnumerable<(string App, long Used, long Max)> apps, DateTimeOffset now, string? language = "en",
+        DateTimeOffset? passUntil = null)
     {
         var lines = new List<string>();
         var tip = new List<string>();
@@ -21,6 +22,12 @@ public static class TimeLeftReport
 
         if (lockedUntil is { } locked && locked > now)
             lines.Add(Text(ChildText.LockedUntil, $"{ParentClock.ToRuleTime(locked):HH:mm}"));
+        // A parent typed the PIN on this PC: that, not the used-up allowance or bedtime, says how long is left.
+        if (passUntil is { } pass && pass > now)
+        {
+            lines.Add(Text(ChildText.PinPassUntilLine, $"{ParentClock.ToRuleTime(pass):HH:mm}"));
+            tip.Add(Text(ChildText.PinPassUntilLine, $"{ParentClock.ToRuleTime(pass):HH:mm}").TrimEnd('.'));
+        }
         if (pcRemainingSeconds is { } left)
         {
             lines.Add(Text(ChildText.PcTimeLeftLine, Span(left)));
@@ -66,6 +73,7 @@ public static class TimeLeftReport
         int? untilBed = null;
         var inBed = false;
         DateTimeOffset? lockedUntil = null;
+        DateTimeOffset? passUntil = null;
 
         try
         {
@@ -81,8 +89,12 @@ public static class TimeLeftReport
                     using var doc = System.Text.Json.JsonDocument.Parse(File.ReadAllText(ScreenTimeFiles.StatusPath));
                     if (doc.RootElement.TryGetProperty("profiles", out var profiles))
                         foreach (var p in profiles.EnumerateArray())
-                            if (p.TryGetProperty("userSid", out var u) && u.GetString() == sid && p.TryGetProperty("remainingSeconds", out var r))
-                                pcRemaining = r.GetInt64();
+                        {
+                            if (!p.TryGetProperty("userSid", out var u) || u.GetString() != sid) continue;
+                            if (p.TryGetProperty("remainingSeconds", out var r)) pcRemaining = r.GetInt64();
+                            if (p.TryGetProperty("passUntilUtc", out var pass) && pass.ValueKind == System.Text.Json.JsonValueKind.String
+                                && pass.TryGetDateTimeOffset(out var until)) passUntil = until;
+                        }
                 }
             }
         }
@@ -105,6 +117,6 @@ public static class TimeLeftReport
 
         var homework = HomeworkState.Read();
         var language = await db.GetSettingAsync("UiLanguage", "en");
-        return Build(pcRemaining, untilBed, inBed, lockedUntil, HomeworkState.IsActive(homework, now) ? homework!.UntilUtc : null, apps, now, language);
+        return Build(pcRemaining, untilBed, inBed, lockedUntil, HomeworkState.IsActive(homework, now) ? homework!.UntilUtc : null, apps, now, language, passUntil);
     }
 }

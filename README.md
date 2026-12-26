@@ -33,7 +33,7 @@ and monitor usage — all from a beautiful web dashboard.
 - **Scheduled parent summaries** — optional daily, weekly, or monthly email reports with automatic next-start catch-up
 - **Tamper alerts** — optional email/webhook alerts for deleted data/config, clock changes, watchdog failure, and repeated login failures
 - **Daily time limits** — set per‑app limits (e.g. Fortnite 120 min/day); apps are auto‑closed when exceeded
-- **Graceful countdown** — full‑screen warning popup with countdown before an app is killed
+- **Graceful countdown** — warning popup with a 60-second countdown (adjustable) before an app is closed
 - **Bonus time** — grant extra minutes from the dashboard without changing limits
 - **Schedule rules** — define allowed hours per app (e.g. weekdays 15:00–21:00)
 - **New programs need your OK** — optional: a program that was not on the PC when you turned it on stays closed until you allow it from the phone alert or PC Time
@@ -41,6 +41,7 @@ and monitor usage — all from a beautiful web dashboard.
 - **Ask for more time on an app** — the limit warning has an "Ask for more time" button; the alert has Add 15 min, Add 30 min and Not now buttons
 - **Always-allowed apps** — school apps, a calculator or a music tutor are never closed by schedules, limits, homework mode or Block now, and time in them does not use up PC time
 - **Break reminders** — after a stretch of use (for example 45 minutes) the PC locks for a short break
+- **Let them in with the PIN** — at bedtime or with no PC time left, a box gives a parent at the PC one minute to type the PIN and allow 15 to 120 more minutes; you get an alert each time
 - **App categories** — a group such as "Games 1 h" can cover every game, including ones installed later
 - **Auto‑detection** — scan the system for installed games/apps and add them with one click
 - **Web dashboard** — responsive SPA with live status, usage charts, history, logs, and settings
@@ -292,7 +293,7 @@ Place this file alongside `DeviceMon.exe`. All settings are optional — default
   "DashboardPort": 5000,
   "EnableRemoteDashboard": false,
   "DashboardBindAddress": "127.0.0.1",
-  "KillDelaySeconds": 30,
+  "KillDelaySeconds": 60,
   "ShowWarningOnChildPc": true,
   "PollIntervalMs": 1000,
   "FlushIntervalSec": 30,
@@ -320,7 +321,7 @@ Place this file alongside `DeviceMon.exe`. All settings are optional — default
 | `DashboardPort` | `5000` | Port for the web dashboard |
 | `EnableRemoteDashboard` | `false` | Allow access from other PCs on the network |
 | `DashboardBindAddress` | `127.0.0.1` | Bind address. When remote access is enabled, blank/localhost values are treated as `0.0.0.0` for LAN access |
-| `KillDelaySeconds` | `30` | Seconds between limit breach warning and closing the app |
+| `KillDelaySeconds` | `60` | Seconds between limit breach warning and closing the app (used the first time DeviceMon starts; afterwards change it in **Settings**). Up to 1.14 the default was 30; a PC still on 30 moves to 60 once when it is updated, and any other value is kept |
 | `ShowWarningOnChildPc` | `true` | Show full‑screen popup before killing an app |
 | `PollIntervalMs` | `1000` | Foreground window check interval (ms) |
 | `FlushIntervalSec` | `30` | How often sampled usage is written to the database and limits are evaluated |
@@ -424,7 +425,7 @@ Time while an always-allowed app is **in front** does not use up the account's *
 
 ### Alerts that link to the dashboard, and new-program alerts
 
-- **Phone alerts open the right page.** ntfy alerts have an **Open dashboard** button and a tap-to-open link; Telegram alerts end with the link. A time request opens PC Time, a new program opens Limits, tampering opens Logs. The link uses `http://<this PC>:<port>` when the remote dashboard is on; set **Dashboard address for links** (Settings > Phone notifications) to the address your phone really uses, for example `http://192.168.1.20:5000`. Your phone must be able to reach the dashboard, on the home network or over a VPN.
+- **Phone alerts open the right page.** ntfy alerts have an **Open dashboard** button and a tap-to-open link; Telegram alerts end with the link. A time request opens PC Time, a new program opens Limits, tampering opens Logs. When the remote dashboard is on, the link uses **this PC's address on the home network**, for example `http://192.168.1.20:5000` (a phone usually cannot resolve the PC's Windows name). It is worked out for every alert from the network adapter that leads to the router, skipping virtual adapters (Hyper-V, WSL, VirtualBox, VMware, Docker), so a new address from the router is picked up; the PC's name is used only when no such address is found. The field **Dashboard address for links** (Settings > Phone notifications) shows that address in grey; type another one there if your phone reaches the dashboard differently (a fixed name, a reverse proxy or a VPN address). A fixed address for the PC in your router (DHCP reservation) keeps older alerts' links working. Your phone must be able to reach the dashboard, on the home network or over a VPN.
 - **Answer a request from the notification:** a "more time" alert has three buttons. **Add 15 min** / **Add 30 min** open PC Time with the request filled in and ask for the remote PIN, so adding time is still approved like any other change. **Not now** declines at once: in ntfy it is one tap, in Telegram it opens a small page with a **Not now** button. Not now works without signing in because the alert carries a single-use link that can only decline that one request (it grants nothing); it expires with the request after 12 hours. Your phone must reach the dashboard for both (home network or VPN). Telegram may refuse buttons for a bare PC name; then the alert arrives without them, with the link as before.
 - **New programs:** every few hours DeviceMon scans for installed programs and games and tells you about new ones (by email and phone) so you hear about them before they are used. The first scan only records what is installed. Turn it off with **Alert me when a new program is installed**.
 
@@ -435,7 +436,7 @@ The app limits on the **Limits** page add up everyone's time on the PC (a shared
 **Groups, schedule rules and website rules** can also be made for one account: choose the account in the **Everyone** box of their forms (shared groups, the Schedule page, website limits). An account's group counts only that account's time; an app can be in one group for Anna and another for Ben, but not in two groups that apply to the same account. An account's website allowance counts only that account's browsing. Browser rules are set for the whole PC, so an account's website rules are put in place while **that account is the one at the screen** and taken out when someone else signs in or switches user (within about 5 seconds).
 
 - Each signed-in account runs its own DeviceMon, which records that account's time and closes the app **in its own session only**. A limit for one account never affects another account.
-- Only one of them can serve the dashboard. When that account signs out (for example when its PC time ends), another signed-in account's DeviceMon takes the dashboard over within about 10 seconds, and you stay signed in to it. With nobody signed in to Windows there is no dashboard.
+- Only one of them can serve the dashboard. When that account signs out (for example when its PC time ends), another signed-in account's DeviceMon takes the dashboard over within about 10 seconds, and you stay signed in to it. With nobody signed in to Windows there is no dashboard (to let the child in at bedtime or when PC time is used up, see "Let them in with the PIN" under PC Time).
 - An account limit applies **on top of** a shared limit for the same app; the stricter one wins. Bonus time for an app applies to both.
 - Account rules (app limits, groups, schedule, websites) are part of **Protect limits**. Homework mode, safe browsing and allow-list mode still apply to everyone, and account limits and account website rules are not yet part of the config export.
 - Needs the GameHost service to list the Windows accounts. Time recorded before this feature counts only toward shared limits.
@@ -476,6 +477,13 @@ Besides per-app limits, you can give a standard Windows account a **daily PC-tim
 - **Ask for more time:** at the 5-minute warning the child sees a Yes/No box, "Ask your parent for more time?". Answering Yes sends you an email/webhook alert (even if tamper alerts are off; turn it off with the database setting `TimeRequestAlertsEnabled=false`). Open **PC Time**, press **Add 15 / 30 / 60 min** next to the request, and save as usual (UAC on the PC, PIN from another device); saving closes the request. Phone alerts have **Add** and **Not now** buttons (see "Alerts that link to the dashboard"). Only one request per account can wait at a time, and it expires after 12 hours. Requests extend the daily allowance, not bedtime.
 - **Break reminders:** set **Break after** (15 to 240 minutes of use in a row) and **Break length** (5 to 120 minutes), for example 45 and 10. When the time is up the account is sent to the Windows sign-in screen until the break is over (its programs keep running), with warnings 5 minutes and 1 minute before. Being away from the PC (locked, signed out, asleep) for a whole break length also counts as a break. **PC Time** shows "On a break until ...". Breaks are part of the PC Time rule, so changing them needs the same approval; 0 turns them off.
 - **Lock now (pause this PC):** on **PC Time**, enter minutes and press **Lock now** to send the selected account back to the Windows sign-in screen immediately, for homework or dinner. Its programs keep running, and signing in again gets it locked again within a few seconds until the time is up; time spent locked is not counted against the allowance. **Unlock now** ends it early. Locking uses the same approval as other changes (UAC on the PC, the remote PIN from another device), lasts at most 12 hours, and works even for an account without a daily limit.
+- **Let them in with the PIN (at the PC):** at bedtime, or when the day's PC time is used up, the account is not signed out at once. If the remote PIN is set, a box appears on the child's desktop for **60 seconds**: "It is bedtime" (or "Your PC time for today is used up") with a PIN field and a choice of **15, 30, 60 or 120 minutes**. If you are there, type the PIN, pick the time and click **Allow**; the account then stays signed in that long, with warnings 5 minutes and 1 minute before it ends. Otherwise the account is signed out when the minute is up, as before. This is for the case where the child cannot even sign in and, with nobody signed in to Windows, there is no dashboard to change the rule.
+  - It is the same PIN as remote changes, with the same lockout. **Allow** reacts only to a mouse click, so keys the child is pressing (a game in front) can never send a guess, and a PIN shorter than 6 characters is not counted as an attempt.
+  - The service listens only to the box it opened itself, for that account, while it is open. Closing the box (or ending it in Task Manager) signs the account out at once, and after a box ends without the PIN, signing in again within 3 minutes signs out at once.
+  - **Every time the PIN lets an account in, you get an alert** (even with tamper alerts off), and **PC Time** shows "Allowed with the PIN on the PC until ...". The child's time-left icon shows it too.
+  - **Type the PIN only in this box, and only when you are at the PC.** It is typed in the child's own session, so a program the child runs there could record it, and a fake box could ask for it. The alert tells you if the PIN is used when you did not use it; then set a new one with `GameHost.exe --set-remote-pin`.
+  - The extra time is for the PC Time rule (bedtime and the daily allowance). App limits, the app schedule and homework mode still apply, and **Lock now** and breaks still lock the account.
+  - Without a remote PIN nothing changes: the account is signed out at once.
 - Requires the GameHost service to be installed and running.
 
 ### Recommended install: protected Program Files location (requires admin)

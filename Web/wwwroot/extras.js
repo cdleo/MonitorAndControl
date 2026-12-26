@@ -22,6 +22,8 @@ async function loadPushSettings() {
     pushEl('ntfy-topic').value = s.ntfyTopic || '';
     pushEl('telegram-chat').value = s.telegramChatId || '';
     pushEl('dashboard-url').value = s.dashboardUrl || '';
+    // Shows the address alerts use when the field is left empty (this PC's address on the home network).
+    pushEl('dashboard-url').placeholder = s.automaticDashboardUrl || 'http://192.168.1.20:5000';
     pushEl('new-apps').checked = s.newAppAlerts !== false;
     pushEl('heartbeat-url').value = s.heartbeatUrl || '';
     const hb = s.heartbeat;

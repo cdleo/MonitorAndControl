@@ -125,6 +125,44 @@ public sealed class ParentReportService : IDisposable
         catch (Exception ex) { Logger.Instance.Error($"Remote PIN lockout check failed: {ex.Message}"); }
     }
 
+    // The service counts every time the PIN typed in the box on the child PC (at bedtime, or when PC time was used up)
+    // let an account stay signed in. The parent hears about each one, also with tamper alerts off: if the child has
+    // learned the PIN, this is how the parent finds out.
+    private async Task CheckSignInUnlocksAsync()
+    {
+        try
+        {
+            var path = ScreenTime.ScreenTimeFiles.StatusPath;
+            if (!File.Exists(path)) return;
+            using var doc = System.Text.Json.JsonDocument.Parse(File.ReadAllText(path));
+            if (!doc.RootElement.TryGetProperty("remote", out var remote) ||
+                !remote.TryGetProperty("signInUnlocks", out var unlocks) || unlocks.ValueKind != System.Text.Json.JsonValueKind.Number
+                || !unlocks.TryGetInt32(out var current)) return;
+
+            // The count started at 0 with this feature, so there is nothing older to keep quiet about.
+            var seen = int.TryParse(await _db.GetSettingAsync("SignInUnlocksSeen", ""), out var value) ? value : 0;
+            // A count that went down (the service's file was replaced): start counting again from there.
+            if (current < seen) { await _db.SetSettingAsync("SignInUnlocksSeen", current.ToString()); return; }
+            if (current == seen) return;
+
+            var message = "The PC Time PIN was typed on the child PC to let an account stay signed in.";
+            if (remote.TryGetProperty("lastSignInUnlock", out var last) && last.ValueKind == System.Text.Json.JsonValueKind.Object
+                && last.TryGetProperty("untilUtc", out var until) && until.ValueKind == System.Text.Json.JsonValueKind.String
+                && until.TryGetDateTimeOffset(out var untilUtc))
+            {
+                var name = last.TryGetProperty("name", out var n) && n.ValueKind == System.Text.Json.JsonValueKind.String ? n.GetString() : null;
+                var minutes = last.TryGetProperty("minutes", out var m) && m.ValueKind == System.Text.Json.JsonValueKind.Number && m.TryGetInt32(out var mins) ? mins : 0;
+                message = $"{(string.IsNullOrWhiteSpace(name) ? "An account" : name)} can use the PC until {ScreenTime.ParentClock.ToRuleTime(untilUtc):HH:mm} " +
+                          $"({minutes} min): the PC Time PIN was typed on the child PC" +
+                          (current - seen > 1 ? $" ({current - seen} times since the last alert)." : ".") +
+                          " If that was not you, change the PIN (GameHost.exe --set-remote-pin as administrator).";
+            }
+            if (await SendTamperAlertAsync("pc_time_pin_unlock", message, ignoreSwitch: true, label: "Notice"))
+                await _db.SetSettingAsync("SignInUnlocksSeen", current.ToString());
+        }
+        catch (Exception ex) { Logger.Instance.Error($"PIN sign-in check failed: {ex.Message}"); }
+    }
+
     /// <summary>Tells the parent about newly installed programs (sent even when tamper alerts are off).</summary>
     public Task<bool> ReportNewAppsAsync(string message) => SendTamperAlertAsync("new_app", message, ignoreSwitch: true, label: "Notice");
 
@@ -169,6 +207,7 @@ public sealed class ParentReportService : IDisposable
         await CheckScheduledSummaryAsync(ScreenTime.ParentClock.Now);
         await CheckTamperConditionsAsync();
         await CheckRemotePinLockoutsAsync();
+        await CheckSignInUnlocksAsync();
         await CheckTimeRequestsAsync();
         await CheckProgramRequestsAsync();
         await CheckSiteRequestsAsync();

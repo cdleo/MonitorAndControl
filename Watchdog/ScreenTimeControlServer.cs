@@ -62,10 +62,11 @@ internal sealed class ScreenTimeControlServer : IDisposable
                     callerSid = identity.User?.Value ?? "";
                     elevated = new WindowsPrincipal(identity).IsInRole(WindowsBuiltInRole.Administrator);
                 });
-                var caller = CallerImage(pipe);
+                var callerPid = GetNamedPipeClientProcessId(pipe.SafePipeHandle, out var pid) ? (int)pid : 0;
+                var caller = CallerImage(callerPid);
                 var fromMonitor = caller != null && !string.IsNullOrEmpty(_monitorPath)
                     && string.Equals(Path.GetFullPath(caller), Path.GetFullPath(_monitorPath), StringComparison.OrdinalIgnoreCase);
-                var reply = Dispatch(request, callerSid, elevated, fromMonitor, caller);
+                var reply = Dispatch(request, callerSid, elevated, fromMonitor, caller, callerPid);
                 await ScreenTimeProtocol.WriteAsync(pipe, reply, deadline.Token);
             }
             catch (OperationCanceledException) when (_stop.IsCancellationRequested) { break; }
@@ -81,19 +82,21 @@ internal sealed class ScreenTimeControlServer : IDisposable
     }
     // The program on the other end of the pipe. A child cannot run a program from the protected install
     // folder, so this separates DeviceMon's own requests from a script a child wrote.
-    private static string? CallerImage(NamedPipeServerStream pipe)
+    private static string? CallerImage(int pid)
     {
         try
         {
-            if (!GetNamedPipeClientProcessId(pipe.SafePipeHandle, out var pid)) return null;
-            using var process = Process.GetProcessById((int)pid);
+            if (pid == 0) return null;
+            using var process = Process.GetProcessById(pid);
             return process.MainModule?.FileName;
         }
         catch { return null; }
     }
 
-    private ScreenTimeReply Dispatch(ScreenTimeRequest request, string callerSid, bool elevated, bool fromMonitor, string? caller)
+    private ScreenTimeReply Dispatch(ScreenTimeRequest request, string callerSid, bool elevated, bool fromMonitor, string? caller, int callerPid)
     {
+        // Only the service fills this in (it is never read from the message).
+        request.CallerProcessId = callerPid;
         if (string.IsNullOrEmpty(callerSid)) return ScreenTimeReply.Failure("Local identity not recognized.");
         var now = DateTimeOffset.UtcNow;
         switch (request.Command)
@@ -146,6 +149,18 @@ internal sealed class ScreenTimeControlServer : IDisposable
                     _log($"Screen-time policy changed through the remote PIN (requested by {callerSid}).");
                 }
                 return remote;
+            case "signin-pin":
+                // The PIN typed in the box the service opened before signing an account out. The service accepts it
+                // only from that very process, for the account it was opened for, while it is open; the PIN is checked
+                // with the same lockout as remote-save.
+                request.UserSid = callerSid;
+                var unlocked = _handle(request);
+                if (unlocked.Ok)
+                {
+                    _snapshot = null;
+                    _log($"An account was let in with the PIN typed on the PC ({callerSid}).");
+                }
+                return unlocked;
             case "homework-start":
             case "set-blocked-sites":
             case "limits-seal":

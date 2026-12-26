@@ -6,7 +6,7 @@ namespace MonitorAndControl.ScreenTime;
 
 public enum RemotePinStatus { Ok, NotConfigured, Wrong, Locked }
 
-public sealed record RemotePinResult(RemotePinStatus Status, string Message, DateTimeOffset? LockedUntil = null);
+public sealed record RemotePinResult(RemotePinStatus Status, string Message, DateTimeOffset? LockedUntil = null, int AttemptsLeft = 0);
 
 /// <summary>
 /// The "remote PIN" that authorizes PC Time changes made from a remote dashboard, where no
@@ -171,7 +171,9 @@ public sealed class RemotePinStore
             // If the failure cannot be recorded, refuse rather than allow unlimited guessing.
             if (!TrySave(record))
                 return new(RemotePinStatus.Locked, "Could not record the attempt. Remote changes are unavailable.", now.AddMinutes(1));
-            return new(lockedUntil.HasValue ? RemotePinStatus.Locked : RemotePinStatus.Wrong, message, lockedUntil);
+            return lockedUntil.HasValue
+                ? new RemotePinResult(RemotePinStatus.Locked, message, lockedUntil)
+                : new RemotePinResult(RemotePinStatus.Wrong, message, null, MaxFailuresBeforeLock - record.Failures);
         }
     }
 

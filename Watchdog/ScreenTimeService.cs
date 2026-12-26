@@ -23,6 +23,13 @@ internal sealed class ScreenTimeService : IDisposable
     private readonly string _protectedDirectory;
     private ScreenTimeControlServer? _control;
     private readonly HashSet<int> _asking = new();
+    // "Let them in with the PIN": the passes a parent gave, the boxes open right now (by session), and when an
+    // account may get a box again after one ended without the PIN.
+    private readonly SignInPassStore _passes;
+    private readonly string _popupPath;
+    private sealed record PinPrompt(string Sid, int ProcessId, Microsoft.Win32.SafeHandles.SafeProcessHandle Process, DateTimeOffset Deadline);
+    private readonly Dictionary<int, PinPrompt> _prompts = new();
+    private readonly Dictionary<string, DateTimeOffset> _promptRetry = new();
     private readonly Dictionary<int, long> _locks = new();
     private readonly BrowserPolicy _sites;
     private long _lastPolicy;
@@ -113,6 +120,9 @@ internal sealed class ScreenTimeService : IDisposable
         // user-readable screen-time folder, so it cannot be attacked offline.
         _protectedDirectory = protectedDirectory;
         _remotePin = new RemotePinStore(Path.Combine(protectedDirectory, "remote-pin.json"));
+        _passes = new SignInPassStore(Path.Combine(protectedDirectory, "signin-passes.json"));
+        // The box is PopupHost.exe from the protected install folder, next to DeviceMon.exe.
+        _popupPath = monitorPath.Length > 0 ? Path.Combine(Path.GetDirectoryName(Path.GetFullPath(monitorPath)) ?? "", "PopupHost.exe") : "";
         PrepareDirectory();
         _sites = new BrowserPolicy(Path.Combine(protectedDirectory, "site-blocklist.json"), log);
         _heartbeatPath = Path.Combine(protectedDirectory, "heartbeat.json");
@@ -275,6 +285,7 @@ internal sealed class ScreenTimeService : IDisposable
                 {
                     if (remaining == 0 || bedtime)
                     {
+                        if (KeepSignedIn(session, policy, bedtime, utcNow)) continue;
                         if (!_logoffs.TryGetValue(session.SessionId, out var last) || tick - last >= 5000)
                         {
                             PersistUsage(tick, force: true);
@@ -305,6 +316,7 @@ internal sealed class ScreenTimeService : IDisposable
                     }
                 }
             }
+            ForgetEndedPrompts(sessions, utcNow);
             // Browsers can lose their policy (a Windows policy refresh, a reset); put the block list back now and then.
             if (tick - _lastPolicy >= 300000) { _lastPolicy = tick; ApplySiteBlocking(); }
             if (tick - _lastZoneCheck >= 30000) { _lastZoneCheck = tick; CheckTimeZone(); }
@@ -512,6 +524,144 @@ internal sealed class ScreenTimeService : IDisposable
         });
     }
 
+    // Bedtime, or no PC time left: instead of signing the account out at once, a parent who is at the PC gets a
+    // minute to type the PIN in a box on that desktop (see SignInPassStore). True while the account may stay.
+    // Called with _sync held, from the timer.
+    private bool KeepSignedIn(ScreenTimeWindows.UserSession session, ScreenTimePolicy policy, bool bedtime, DateTimeOffset now)
+    {
+        var sid = policy.UserSid;
+        _prompts.TryGetValue(session.SessionId, out var prompt);
+        if (prompt != null && prompt.Sid != sid) { ClosePrompt(session.SessionId, penalize: false); prompt = null; }
+
+        if (_passes.Until(sid, now) is { } until)
+        {
+            if (prompt != null) ClosePrompt(session.SessionId, penalize: false);
+            if (session.Unlocked) WarnPassEnding(session.SessionId, policy, until, now);
+            return true;
+        }
+        if (prompt != null)
+        {
+            if (now < prompt.Deadline && !SessionLauncher.HasExited(prompt.Process)) return true;
+            ClosePrompt(session.SessionId, penalize: true);
+            _log($"Screen-time: the PIN box for {sid} ended without the PIN.");
+            return false;
+        }
+        // Only for someone at the screen, once every few minutes, and only when the PIN can be checked at all.
+        if (!session.Unlocked || (_promptRetry.TryGetValue(sid, out var retry) && retry > now) || !PinUsable(now)) return false;
+        return StartPrompt(session.SessionId, policy, bedtime, now);
+    }
+
+    private bool PinUsable(DateTimeOffset now)
+    {
+        if (_popupPath.Length == 0 || !File.Exists(_popupPath)) return false;
+        var status = _remotePin.GetStatus(now);
+        return status.Configured && status.LockedUntil == null && DirectoryProtection.IsProtectedFromUsers(_protectedDirectory);
+    }
+
+    private bool StartPrompt(int sessionId, ScreenTimePolicy policy, bool bedtime, DateTimeOffset now)
+    {
+        try
+        {
+            var (process, pid) = SessionLauncher.Start((uint)sessionId, _popupPath, SignInPassStore.PromptArguments(_language, bedtime));
+            // A few seconds more than the box counts down, so a parent who presses Allow at the last second is still heard.
+            _prompts[sessionId] = new PinPrompt(policy.UserSid, pid, process, now.AddSeconds(SignInPassStore.PromptSeconds + 5));
+            _log($"Screen-time: {(bedtime ? "bedtime" : "PC time used up")} for {policy.UserSid}; the PIN box is up for {SignInPassStore.PromptSeconds} seconds before signing out.");
+            return true;
+        }
+        catch (Exception ex)
+        {
+            _log("Screen-time: could not show the PIN box, so signing out now: " + ex.Message);
+            _promptRetry[policy.UserSid] = now + SignInPassStore.RetryAfter;
+            return false;
+        }
+    }
+
+    private void ClosePrompt(int sessionId, bool penalize)
+    {
+        if (!_prompts.Remove(sessionId, out var prompt)) return;
+        prompt.Process.Dispose();
+        if (penalize) _promptRetry[prompt.Sid] = DateTimeOffset.UtcNow + SignInPassStore.RetryAfter;
+    }
+
+    // Boxes whose session is gone (signed out, switched away) count as ended without the PIN, unless a pass was given.
+    private void ForgetEndedPrompts(List<ScreenTimeWindows.UserSession> sessions, DateTimeOffset now)
+    {
+        foreach (var (sessionId, prompt) in _prompts.ToList())
+        {
+            var hasPass = _passes.Until(prompt.Sid, now) != null;
+            if (!sessions.Any(s => s.SessionId == sessionId && s.Sid == prompt.Sid)
+                || SessionLauncher.HasExited(prompt.Process) && (hasPass || now > prompt.Deadline.AddSeconds(10)))
+                ClosePrompt(sessionId, penalize: !hasPass);
+        }
+    }
+
+    private void WarnPassEnding(int sessionId, ScreenTimePolicy policy, DateTimeOffset until, DateTimeOffset now)
+    {
+        var left = (int)Math.Ceiling((until - now).TotalMinutes);
+        var threshold = new[] { 1, 5 }.FirstOrDefault(m => left <= m);
+        if (threshold == 0) return;
+        var key = policy.ProfileId + ":pass:" + until.UtcTicks;
+        if (!_warnings.TryGetValue(key, out var sent)) _warnings[key] = sent = new();
+        if (sent.Add(threshold)) Tell(sessionId, ChildText.PinPassEndsSoon, ChildText.Minutes(_language, threshold));
+    }
+
+    // The PIN typed in the box. The control server filled in the calling account and process; only the box this
+    // service opened for that account, while it is open, is listened to. Same PIN and lockout as remote changes.
+    private ScreenTimeReply HandleSignInPin(ScreenTimeRequest request)
+    {
+        var language = _language;
+        string Text(string key, params object[] args) => ChildText.Get(language, key, args);
+        lock (_sync)
+        {
+            var now = DateTimeOffset.UtcNow;
+            var open = _prompts.Values.FirstOrDefault(p => p.ProcessId == request.CallerProcessId && p.Sid == request.UserSid);
+            if (request.CallerProcessId == 0 || open == null || now >= open.Deadline || SessionLauncher.HasExited(open.Process))
+            {
+                _log("Screen-time: refused a sign-in PIN that did not come from an open PIN box.");
+                return ScreenTimeReply.Failure(Text(ChildText.PinUnavailable));
+            }
+            if (!SignInPassStore.IsChoice(request.PassMinutes)) return ScreenTimeReply.Failure(Text(ChildText.PinUnavailable));
+            // Too short to be the PIN (keys pressed by mistake): not counted as a wrong attempt.
+            if (string.IsNullOrEmpty(request.Pin) || request.Pin.Length < RemotePinStore.MinLength)
+                return ScreenTimeReply.Failure(Text(ChildText.PinTooShort, RemotePinStore.MinLength));
+            if (!DirectoryProtection.IsProtectedFromUsers(_protectedDirectory))
+            {
+                _log("Screen-time: sign-in PIN refused, the protected settings folder is not secure.");
+                return ScreenTimeReply.Failure(Text(ChildText.PinUnavailable));
+            }
+            var check = _remotePin.Verify(request.Pin, now);
+            if (check.Status != RemotePinStatus.Ok)
+            {
+                _log($"Screen-time: the PIN typed in the sign-in box was refused ({check.Status}).");
+                return ScreenTimeReply.Failure(check.Status switch
+                {
+                    RemotePinStatus.Wrong => Text(ChildText.PinWrong, check.AttemptsLeft),
+                    RemotePinStatus.Locked when check.LockedUntil is { } lockedUntil => Text(ChildText.PinLocked, $"{ParentClock.ToRuleTime(lockedUntil):HH:mm}"),
+                    _ => Text(ChildText.PinUnavailable)
+                });
+            }
+            try
+            {
+                var name = ScreenTimeFiles.ReadPolicies().FirstOrDefault(p => p.UserSid == request.UserSid)?.DisplayName;
+                var unlock = _passes.Grant(request.UserSid, string.IsNullOrEmpty(name) ? request.UserSid : name, request.PassMinutes, now);
+                _promptRetry.Remove(request.UserSid);
+                File.AppendAllText(Path.Combine(ScreenTimeFiles.DirectoryPath, "admin-audit.log"),
+                    $"{DateTimeOffset.Now:o} PIN typed on the PC: {request.UserSid} may stay signed in for {request.PassMinutes} min, until {unlock.UntilUtc:o}{Environment.NewLine}");
+                _log($"Screen-time: a parent let {request.UserSid} stay signed in for {request.PassMinutes} minutes with the PIN.");
+                return ScreenTimeReply.Success(new
+                {
+                    untilUtc = unlock.UntilUtc,
+                    message = Text(ChildText.PinAllowed, $"{ParentClock.ToRuleTime(unlock.UntilUtc):HH:mm}")
+                });
+            }
+            catch (Exception ex)
+            {
+                _log("Screen-time: could not save the time given with the PIN: " + ex.Message);
+                return ScreenTimeReply.Failure(Text(ChildText.PinUnavailable));
+            }
+        }
+    }
+
     private void PersistUsage(long tick, bool force)
     {
         if (!force && tick - _lastPersist < 10000) return;
@@ -531,7 +681,8 @@ internal sealed class ScreenTimeService : IDisposable
                     profileId = p.ProfileId, userSid = p.UserSid, name = p.DisplayName,
                     dailyMinutes = p.DailyMinutes, enabled = p.Enabled,
                     usedSeconds = (long)Math.Ceiling(usage.Seconds),
-                    remainingSeconds = ScreenTimeRules.Remaining(p, usage, today), day = usage.Day
+                    remainingSeconds = ScreenTimeRules.Remaining(p, usage, today), day = usage.Day,
+                    passUntilUtc = _passes.Until(p.UserSid, DateTimeOffset.UtcNow)
                 };
             }).ToList()
         });
@@ -540,6 +691,7 @@ internal sealed class ScreenTimeService : IDisposable
 
     private ScreenTimeReply HandleControl(ScreenTimeRequest request)
     {
+        if (request.Command == "signin-pin") return HandleSignInPin(request);
         if (request.Command == "pc-time-exempt")
         {
             // DeviceMon (checked by the control server) reports that an always-allowed app is in front of the
@@ -794,7 +946,8 @@ internal sealed class ScreenTimeService : IDisposable
                             breakUntilUtc = ScreenTimeRules.OnBreak(usage, DateTimeOffset.UtcNow) ? usage.BreakUntilUtc : null,
                             bonusMinutes = p.BonusDay == today.ToString("yyyy-MM-dd") ? p.BonusMinutes : 0,
                             usedSeconds = (long)Math.Ceiling(usage.Seconds),
-                            remainingSeconds = ScreenTimeRules.Remaining(p, usage, today)
+                            remainingSeconds = ScreenTimeRules.Remaining(p, usage, today),
+                            passUntilUtc = _passes.Until(p.UserSid, DateTimeOffset.UtcNow)
                         };
                     }).ToList(),
                     remote = RemoteStatus(),
@@ -815,13 +968,25 @@ internal sealed class ScreenTimeService : IDisposable
     {
         var status = _remotePin.GetStatus(DateTimeOffset.UtcNow);
         var secure = !status.Configured || DirectoryProtection.IsProtectedFromUsers(_protectedDirectory);
-        return new { configured = status.Configured && secure, lockedUntilUtc = status.LockedUntil, lockouts = status.Lockouts };
+        // Every time the PIN let an account in is counted, so DeviceMon can tell the parent about each one.
+        var (unlocks, last) = _passes.Status();
+        return new
+        {
+            configured = status.Configured && secure, lockedUntilUtc = status.LockedUntil, lockouts = status.Lockouts,
+            signInUnlocks = unlocks,
+            lastSignInUnlock = last == null ? null : new { name = last.Name, minutes = last.Minutes, untilUtc = last.UntilUtc }
+        };
     }
 
     public void Dispose()
     {
         _control?.Dispose();
         _timer?.Dispose();
+        lock (_sync)
+        {
+            foreach (var prompt in _prompts.Values) prompt.Process.Dispose();
+            _prompts.Clear();
+        }
         _heartbeatTimer.Dispose();
         _http.Dispose();
         lock (_sync)

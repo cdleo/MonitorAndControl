@@ -85,11 +85,16 @@ function screenRenderSelection(populate) {
     : phase === 'editing' ? t('Editing is open until {time}.', { time: new Date(protection.editOpenUntilUtc).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) })
     : phase === 'sealnow' ? t('Saving the new limits...') : t('Not protected.');
   const breakUntil = profile?.breakUntilUtc ? new Date(profile.breakUntilUtc) : null;
+  // Let in with the PIN typed on the child PC (at bedtime or with no PC time left).
+  const passUntil = profile?.passUntilUtc ? new Date(profile.passUntilUtc) : null;
+  const shortTime = date => date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
   screenElement('lock-status').textContent = isLocked
-    ? t('Locked until {time}.', { time: lockedUntil.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) })
+    ? t('Locked until {time}.', { time: shortTime(lockedUntil) })
     : breakUntil && breakUntil > new Date()
-      ? t('On a break until {time}.', { time: breakUntil.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) })
-      : t('Not locked.');
+      ? t('On a break until {time}.', { time: shortTime(breakUntil) })
+      : passUntil && passUntil > new Date()
+        ? t('Allowed with the PIN on the PC until {time}.', { time: shortTime(passUntil) })
+        : t('Not locked.');
   screenElement('enabled').disabled = !!account && !account.eligible;
   if (populate) {
     screenElement('minutes').value = profile?.dailyMinutes ?? 180;

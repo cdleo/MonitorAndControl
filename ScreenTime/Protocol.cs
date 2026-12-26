@@ -53,8 +53,13 @@ public sealed class ScreenTimeRequest
     public int HomeworkMinutes { get; set; }
     public bool Enabled { get; set; }
     public string TicketId { get; set; } = "";
-    /// <summary>Remote PIN for "remote-save". Never logged and never stored in the request history.</summary>
+    /// <summary>Remote PIN for "remote-save" and "signin-pin". Never logged and never stored in the request history.</summary>
     public string Pin { get; set; } = "";
+    /// <summary>For "signin-pin": how long the parent lets the account stay signed in (one of SignInPassStore.MinuteChoices).</summary>
+    public int PassMinutes { get; set; }
+    /// <summary>The calling process, filled in by the service from the pipe itself; never read from the message.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public int CallerProcessId { get; set; }
 }
 public sealed record ScreenTimeReply(bool Ok, string? Error, JsonElement? Data)
 {

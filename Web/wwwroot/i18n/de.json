@@ -682,7 +682,7 @@
   "Stop closing this app during homework mode.": "Diese App im Hausaufgabenmodus nicht mehr schließen.",
   "Enter the name of an app.": "Geben Sie den Namen einer App ein.",
   "Dashboard address for links (optional)": "Dashboard-Adresse für Links (optional)",
-  "The address your phone uses to reach this dashboard, for example http://192.168.1.20:5000. Alerts link to it. Leave empty to use this PC's name.": "Die Adresse, über die Ihr Handy dieses Dashboard erreicht, zum Beispiel http://192.168.1.20:5000. Benachrichtigungen verlinken darauf. Leer lassen, um den Namen dieses PCs zu verwenden.",
+  "The address your phone uses to reach this dashboard, for example http://192.168.1.20:5000. Alerts link to it. Leave empty to use this PC's address on the home network (shown in grey).": "Die Adresse, über die Ihr Handy dieses Dashboard erreicht, zum Beispiel http://192.168.1.20:5000. Benachrichtigungen verlinken darauf. Leer lassen, um die Adresse dieses PCs im Heimnetz zu verwenden (grau angezeigt).",
   "Alert me when a new program is installed": "Benachrichtigen, wenn ein neues Programm installiert wird",
   "Get an alert when a new program or game is installed on this PC.": "Eine Benachrichtigung erhalten, wenn ein neues Programm oder Spiel auf diesem PC installiert wird.",
   "Homework mode: for a set time the apps you listed on the Limits page are closed and only the websites you allow can be opened (marked Always allow, or with time left on a daily allowance). Ending it early needs your approval.": "Hausaufgabenmodus: Für eine festgelegte Zeit werden die auf der Seite Limits aufgeführten Apps geschlossen, und nur die von Ihnen erlaubten Websites lassen sich öffnen (als Immer erlaubt markiert oder mit Restzeit eines Tageskontingents). Ein vorzeitiges Beenden erfordert Ihre Genehmigung.",
@@ -813,5 +813,6 @@
   "Give {app} {n} more minutes today?": "{app} heute {n} weitere Minuten geben?",
   "Could not save the setting. Try again.": "Die Einstellung konnte nicht gespeichert werden. Erneut versuchen.",
   "Bonus time can only be granted to apps with a limit.": "Bonuszeit kann nur Apps mit einem Limit gegeben werden.",
-  "Bonus time requires a valid app name and 1-240 minutes.": "Für Bonuszeit sind ein gültiger App-Name und 1–240 Minuten nötig."
+  "Bonus time requires a valid app name and 1-240 minutes.": "Für Bonuszeit sind ein gültiger App-Name und 1–240 Minuten nötig.",
+  "Allowed with the PIN on the PC until {time}.": "Mit der PIN am PC erlaubt bis {time} Uhr."
 }
