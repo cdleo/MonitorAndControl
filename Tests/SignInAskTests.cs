@@ -129,6 +129,19 @@ internal static class SignInAskTests
                 "The PIN typed on the PC is still counted.");
             store.Grant(OtherSid, "Ana", 30, Now.AddMinutes(21), atThePc: false);
             Expect(store.Status().Last?.UserSid == Sid, "The last PIN unlock is kept for the alert.");
+
+            // Bonus minutes typed in the PC Time form at bedtime become time signed in: any number, not only the box's choices.
+            var typed = store.Grant(OtherSid, "Ana", 20, Now.AddMinutes(22), atThePc: false);
+            Expect(typed.UntilUtc == Now.AddMinutes(71), "20 minutes typed in the form are given as they are.");
+            foreach (var minutes in new[] { 0, -5, SignInPassStore.MaxRemoteMinutes + 1 })
+            {
+                var refused = false;
+                try { store.Grant(OtherSid, "Ana", minutes, Now.AddMinutes(23), atThePc: false); } catch (ArgumentOutOfRangeException) { refused = true; }
+                Expect(refused, $"{minutes} minutes from the phone is refused.");
+            }
+            var notAChoice = false;
+            try { store.Grant(Sid, "Leo", 20, Now.AddMinutes(24)); } catch (ArgumentOutOfRangeException) { notAChoice = true; }
+            Expect(notAChoice, "At the PC only the box's choices are accepted.");
             Expect(new SignInPassStore(path).Until(Sid, Now.AddMinutes(59)) == Now.AddMinutes(60), "It survives a restart.");
         }
         finally { if (Directory.Exists(directory)) Directory.Delete(directory, true); }

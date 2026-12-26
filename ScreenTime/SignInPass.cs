@@ -24,6 +24,11 @@ public sealed class SignInPassStore
     public const int PromptSeconds = 60;
     /// <summary>After a box ends without the PIN, signing in again within this time signs out at once (no new minute).</summary>
     public static readonly TimeSpan RetryAfter = TimeSpan.FromMinutes(3);
+    /// <summary>
+    /// The most a parent can give from their phone or the dashboard in one go. Time typed as bonus minutes in the
+    /// PC Time form may be any number up to this (as bonus time itself), not only one of <see cref="MinuteChoices"/>.
+    /// </summary>
+    public const int MaxRemoteMinutes = 1440;
 
     private sealed class Record
     {
@@ -89,11 +94,12 @@ public sealed class SignInPassStore
     /// <summary>
     /// Lets the account stay signed in <paramref name="minutes"/> longer (from now, or from the end of a pass it
     /// already has), and saves it. <paramref name="atThePc"/> is false when the parent answered a request from
-    /// their phone or the dashboard: only the PIN typed on the PC is counted for the parent's alert.
+    /// their phone or the dashboard: only the PIN typed on the PC is counted for the parent's alert. At the PC the
+    /// minutes are one of the box's choices; from elsewhere, 1 to <see cref="MaxRemoteMinutes"/>.
     /// </summary>
     public SignInUnlock Grant(string userSid, string name, int minutes, DateTimeOffset now, bool atThePc = true)
     {
-        if (!IsChoice(minutes)) throw new ArgumentOutOfRangeException(nameof(minutes));
+        if (atThePc ? !IsChoice(minutes) : minutes is < 1 or > MaxRemoteMinutes) throw new ArgumentOutOfRangeException(nameof(minutes));
         if (!userSid.StartsWith("S-1-5-21-", StringComparison.Ordinal)) throw new ArgumentException("Not a local account.", nameof(userSid));
         lock (_sync)
         {
