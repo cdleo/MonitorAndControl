@@ -172,6 +172,7 @@ public sealed class ParentReportService : IDisposable
         await CheckTimeRequestsAsync();
         await CheckProgramRequestsAsync();
         await CheckSiteRequestsAsync();
+        await CheckAppTimeRequestsAsync();
         await CheckTimeZoneAsync();
         await SyncHeartbeatAsync();
     }
@@ -291,6 +292,46 @@ public sealed class ParentReportService : IDisposable
             }
         }
         catch (Exception ex) { Logger.Instance.Error($"Website request check failed: {ex.Message}"); }
+    }
+
+    // "Ask for more time" on an app's limit warning. Like website requests: each one is announced once
+    // (claimed in the database, so two accounts' DeviceMon do not both send it). "Add 15 min" opens the
+    // Limits page with the request, ready to confirm; "Not now" answers at once through a single-use link.
+    private async Task CheckAppTimeRequestsAsync()
+    {
+        try
+        {
+            if ((await _db.GetSettingAsync("TimeRequestAlertsEnabled", "true")) != "true") return;
+            foreach (var request in (await _db.GetAppTimeRequestsAsync()).Where(r => !r.Alerted))
+            {
+                // Without email or a webhook the alert cannot be delivered; try again only now and then.
+                if (_requestAttempts.TryGetValue(request.Id, out var last) && DateTime.UtcNow - last < TimeSpan.FromMinutes(15)) continue;
+                if (!await _db.ClaimAppTimeRequestAlertAsync(request.Id, claim: true)) continue;
+                _requestAttempts[request.Id] = DateTime.UtcNow;
+                var who = request.Account.Length > 0 ? request.Account : "Someone";
+                var message = $"{who} asked for more time on {request.AppName} on {Environment.MachineName}. " +
+                              "To add time, open the dashboard, go to Limits and choose +15 min or +30 min next to the request. To decline, choose Not now.";
+                // The email command adds bonus time only to apps with a limit for everyone.
+                if ((await _db.GetLimitRulesAsync()).Any(l => l.AppName.Equals(request.AppName, StringComparison.OrdinalIgnoreCase)))
+                    message += $" By email, send: mc: bonus {request.AppName} 15 min";
+                if (!_declineTokens.TryGetValue(request.Id, out var decline))
+                {
+                    decline = await QuickActions.CreateDeclineAsync(_db, request.UserSid, QuickActions.AppPrefix + request.Id, request.CreatedUtc + Models.AppTimeRequest.Lifetime);
+                    _declineTokens[request.Id] = decline;
+                }
+                var buttons = new List<PushButton>
+                {
+                    new("Add 15 min", $"limits&apptime={request.Id}&grant=15"),
+                    new("Add 30 min", $"limits&apptime={request.Id}&grant=30"),
+                    new("Not now", DeclineToken: decline)
+                };
+                if (await SendTamperAlertAsync("app_time_request", message, ignoreSwitch: true, label: "Request", buttons: buttons))
+                    _declineTokens.Remove(request.Id);
+                else
+                    await _db.ClaimAppTimeRequestAlertAsync(request.Id, claim: false); // try again later
+            }
+        }
+        catch (Exception ex) { Logger.Instance.Error($"App time request check failed: {ex.Message}"); }
     }
 
     // The SYSTEM service records a request when the child answers Yes to "ask for more time".

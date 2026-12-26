@@ -26,14 +26,29 @@ async function loadTranslations(language) {
 
   try {
     const response = await fetch(`/i18n/${encodeURIComponent(uiLanguage)}.json`, { cache: 'no-cache' });
-    if (!response.ok) throw new Error(`Missing translation file: ${uiLanguage}`);
+    // Only a JSON answer is the language file (an older server answered with the login page).
+    if (!response.ok || !(response.headers.get('content-type') || '').includes('json'))
+      throw new Error(`Missing translation file: ${uiLanguage}`);
     translations = await response.json();
+    localStorage.setItem('uiLanguage', uiLanguage);
   } catch (e) {
+    // Show English this time, but keep the chosen language: a failed download must not change it.
     console.error(e);
     translations = {};
-    uiLanguage = 'en';
   }
-  localStorage.setItem('uiLanguage', uiLanguage);
+}
+
+// The language chosen in Settings is kept by DeviceMon, so every browser and the login page start in it.
+async function savedLanguage() {
+  try {
+    const response = await fetch('/api/auth/status', { cache: 'no-store' });
+    if (response.ok) {
+      const status = await response.json();
+      if (status.uiLanguage) return status.uiLanguage;
+    }
+  } catch {
+  }
+  return localStorage.getItem('uiLanguage') || 'en';
 }
 
 function t(key, vars) {
@@ -1703,8 +1718,8 @@ document.getElementById('settings-save').addEventListener('click', async () => {
 });
 
 document.getElementById('set-language').addEventListener('change', async e => {
-  const newLang = e.target.value;
-  await loadTranslations(newLang);
+  const select = e.target;
+  const newLang = select.value;
   try {
     await api('/api/settings', {
       method: 'POST',
@@ -1712,8 +1727,13 @@ document.getElementById('set-language').addEventListener('change', async e => {
       body: JSON.stringify({ uiLanguage: newLang })
     });
   } catch (err) {
+    // Not saved: the page would come back in the old language, so say so instead of reloading.
     log(err);
+    select.value = uiLanguage;
+    alert(t('Could not save the language. Try again.'));
+    return;
   }
+  localStorage.setItem('uiLanguage', newLang);
   location.reload();
 });
 
@@ -1975,7 +1995,7 @@ function enhanceInterface() {
 
 // Init
 (async function init() {
-  await loadTranslations(uiLanguage);
+  await loadTranslations(await savedLanguage());
   initHotkeyKeyOptions();
   applyTranslations();
   enhanceInterface();

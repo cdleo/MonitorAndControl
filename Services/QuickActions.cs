@@ -6,7 +6,8 @@ namespace MonitorAndControl.Services;
 
 /// <summary>
 /// Single-use links for answering "Not now" to a request straight from a phone alert, without signing in to
-/// the dashboard: more PC time, a new program ("program:" + name) or a website ("site:" + id). A link can only
+/// the dashboard: more PC time, a new program ("program:" + name), a website ("site:" + id) or more time for
+/// an app ("app:" + id). A link can only
 /// decline that one request, which grants nothing, so a link that leaks is harmless. Granting anything still
 /// needs the dashboard login (and the remote PIN for PC time and programs).
 /// </summary>
@@ -14,6 +15,7 @@ public static class QuickActions
 {
     public const string ProgramPrefix = "program:";
     public const string SitePrefix = "site:";
+    public const string AppPrefix = "app:";
 
     public static string Hash(string token) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(token)));
 

@@ -120,6 +120,19 @@ public class UsageDatabase : IDisposable
                 Told INTEGER NOT NULL DEFAULT 1
             );
 
+            CREATE TABLE IF NOT EXISTS AppTimeRequests (
+                Id TEXT PRIMARY KEY,
+                UserSid TEXT NOT NULL,
+                Account TEXT NOT NULL DEFAULT '',
+                AppName TEXT NOT NULL,
+                CreatedUtc TEXT NOT NULL,
+                State TEXT NOT NULL DEFAULT 'waiting',
+                Minutes INTEGER NOT NULL DEFAULT 0,
+                AnsweredUtc TEXT,
+                Alerted INTEGER NOT NULL DEFAULT 0,
+                Told INTEGER NOT NULL DEFAULT 1
+            );
+
             CREATE TABLE IF NOT EXISTS QuickActions (
                 Hash TEXT PRIMARY KEY,
                 UserSid TEXT NOT NULL,
@@ -466,6 +479,92 @@ public class UsageDatabase : IDisposable
 
     public Task<bool> MarkSiteRequestToldAsync(string id) =>
         ExecuteAsync("UPDATE SiteRequests SET Told = 1 WHERE Id = @id", ("@id", id));
+
+    // ---- "Ask for more time" on an app's limit warning --------------------------------------
+    public const int MaxWaitingAppTimeRequests = 50;
+
+    /// <summary>
+    /// Records a request unless this account already has one waiting for the app, or was told "Not now"
+    /// about it in the last half hour. Returns false when nothing was added.
+    /// </summary>
+    public async Task<bool> AddAppTimeRequestAsync(AppTimeRequest request)
+    {
+        await _lock.WaitAsync();
+        try
+        {
+            using var cmd = _connection.CreateCommand();
+            cmd.CommandText = """
+                DELETE FROM AppTimeRequests WHERE CreatedUtc < @old;
+                INSERT INTO AppTimeRequests (Id, UserSid, Account, AppName, CreatedUtc, State, Minutes, AnsweredUtc, Alerted, Told)
+                SELECT @id, @sid, @account, @app, @now, 'waiting', 0, NULL, 0, 1
+                WHERE NOT EXISTS (SELECT 1 FROM AppTimeRequests WHERE UserSid = @sid AND AppName = @app COLLATE NOCASE
+                                  AND ((State = 'waiting' AND CreatedUtc >= @since) OR (State = 'declined' AND AnsweredUtc >= @declinedSince)))
+                  AND (SELECT COUNT(*) FROM AppTimeRequests WHERE State = 'waiting' AND CreatedUtc >= @since) < @max;
+                """;
+            cmd.Parameters.AddWithValue("@old", DateTimeOffset.UtcNow.AddDays(-7).ToString("O"));
+            // Requests older than a day have lapsed (the parent no longer sees them), so they do not count.
+            cmd.Parameters.AddWithValue("@since", DateTimeOffset.UtcNow.Add(-AppTimeRequest.Lifetime).ToString("O"));
+            cmd.Parameters.AddWithValue("@declinedSince", DateTimeOffset.UtcNow.Add(-AppTimeRequest.AskAgainAfterDecline).ToString("O"));
+            cmd.Parameters.AddWithValue("@id", request.Id);
+            cmd.Parameters.AddWithValue("@sid", request.UserSid);
+            cmd.Parameters.AddWithValue("@account", request.Account);
+            cmd.Parameters.AddWithValue("@app", request.AppName);
+            cmd.Parameters.AddWithValue("@now", request.CreatedUtc.ToUniversalTime().ToString("O"));
+            cmd.Parameters.AddWithValue("@max", MaxWaitingAppTimeRequests);
+            return await cmd.ExecuteNonQueryAsync() > 0;
+        }
+        finally { _lock.Release(); }
+    }
+
+    /// <summary>Requests in a state (null = any) for one account (null = every account); requests older than a day lapse.</summary>
+    public async Task<List<AppTimeRequest>> GetAppTimeRequestsAsync(string? state = "waiting", string? userSid = null)
+    {
+        await _lock.WaitAsync();
+        try
+        {
+            using var cmd = _connection.CreateCommand();
+            cmd.CommandText = "SELECT Id, UserSid, Account, AppName, CreatedUtc, State, Minutes, AnsweredUtc, Alerted, Told FROM AppTimeRequests " +
+                              "WHERE (@state IS NULL OR State = @state) AND (@sid IS NULL OR UserSid = @sid) AND CreatedUtc >= @since ORDER BY CreatedUtc";
+            cmd.Parameters.AddWithValue("@state", (object?)state ?? DBNull.Value);
+            cmd.Parameters.AddWithValue("@sid", (object?)userSid ?? DBNull.Value);
+            cmd.Parameters.AddWithValue("@since", DateTimeOffset.UtcNow.Add(-AppTimeRequest.Lifetime).ToString("O"));
+            using var r = await cmd.ExecuteReaderAsync();
+            var list = new List<AppTimeRequest>();
+            while (await r.ReadAsync())
+                list.Add(new AppTimeRequest
+                {
+                    Id = r.GetString(0), UserSid = r.GetString(1), Account = r.GetString(2), AppName = r.GetString(3),
+                    CreatedUtc = DateTimeOffset.Parse(r.GetString(4), System.Globalization.CultureInfo.InvariantCulture),
+                    State = r.GetString(5), Minutes = r.GetInt32(6),
+                    AnsweredUtc = r.IsDBNull(7) ? null : DateTimeOffset.Parse(r.GetString(7), System.Globalization.CultureInfo.InvariantCulture),
+                    Alerted = r.GetInt64(8) != 0, Told = r.GetInt64(9) != 0
+                });
+            return list;
+        }
+        finally { _lock.Release(); }
+    }
+
+    /// <summary>False when the account has a request waiting for the app, or was told "Not now" about it a short while ago.</summary>
+    public async Task<bool> CanAskForAppTimeAsync(string userSid, string appName)
+    {
+        var since = DateTimeOffset.UtcNow.Add(-AppTimeRequest.AskAgainAfterDecline);
+        return !(await GetAppTimeRequestsAsync(null, userSid)).Any(r =>
+            r.AppName.Equals(appName, StringComparison.OrdinalIgnoreCase) &&
+            (r.State == "waiting" || r.State == "declined" && r.AnsweredUtc >= since));
+    }
+
+    /// <summary>Claims a waiting request for alerting, so two accounts' DeviceMon do not both send it. False if already claimed.</summary>
+    public Task<bool> ClaimAppTimeRequestAlertAsync(string id, bool claim) =>
+        ExecuteAsync(claim ? "UPDATE AppTimeRequests SET Alerted = 1 WHERE Id = @id AND Alerted = 0"
+                           : "UPDATE AppTimeRequests SET Alerted = 0 WHERE Id = @id", ("@id", id));
+
+    /// <summary>"Not now" for one waiting request; the child is told by their own DeviceMon.</summary>
+    public Task<bool> DeclineAppTimeRequestAsync(string id) =>
+        ExecuteAsync("UPDATE AppTimeRequests SET State = 'declined', Told = 0, AnsweredUtc = @now WHERE Id = @id AND State = 'waiting'",
+            ("@id", id), ("@now", DateTimeOffset.UtcNow.ToString("O")));
+
+    public Task<bool> MarkAppTimeRequestToldAsync(string id) =>
+        ExecuteAsync("UPDATE AppTimeRequests SET Told = 1 WHERE Id = @id AND Told = 0", ("@id", id));
 
     private async Task<bool> ExecuteAsync(string sql, params (string Name, object Value)[] parameters)
     {
@@ -940,11 +1039,17 @@ public class UsageDatabase : IDisposable
                 ON CONFLICT(AppName, Date) DO UPDATE SET
                     BonusMinutes = BonusMinutes + @minutes;
 
+                -- More time for an app, however it is given, answers the children waiting for it ("Ask for more time").
+                UPDATE AppTimeRequests SET State = 'granted', Minutes = @minutes, Told = 0, AnsweredUtc = @now
+                WHERE @minutes > 0 AND AppName = @app COLLATE NOCASE AND State = 'waiting' AND CreatedUtc >= @since;
+
                 SELECT BonusMinutes FROM AppBonusTime WHERE AppName = @app AND Date = @date;
                 """;
             cmd.Parameters.AddWithValue("@app", appName);
             cmd.Parameters.AddWithValue("@date", MonitorAndControl.ScreenTime.ParentClock.Today.ToString("yyyy-MM-dd"));
             cmd.Parameters.AddWithValue("@minutes", minutes);
+            cmd.Parameters.AddWithValue("@now", DateTimeOffset.UtcNow.ToString("O"));
+            cmd.Parameters.AddWithValue("@since", DateTimeOffset.UtcNow.Add(-AppTimeRequest.Lifetime).ToString("O"));
             var result = await cmd.ExecuteScalarAsync();
             return result is long l ? (int)l : minutes;
         }

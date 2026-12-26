@@ -8,37 +8,34 @@ public sealed record TimeLeftView(string Tooltip, List<string> Lines);
 /// <summary>What the child is shown when "show time left" is on: PC time, bedtime, lock, homework mode and app allowances.</summary>
 public static class TimeLeftReport
 {
-    public static string Duration(long seconds)
-    {
-        var t = TimeSpan.FromSeconds(Math.Max(0, seconds));
-        if (t.TotalHours >= 1) return $"{(int)t.TotalHours}h {t.Minutes}m";
-        return t.TotalMinutes >= 1 ? $"{(int)t.TotalMinutes}m" : "less than a minute";
-    }
+    public static string Duration(long seconds, string? language = "en") => ChildText.Duration(language, seconds);
 
     /// <summary>Pure formatting, so it can be tested without a database or a screen.</summary>
     public static TimeLeftView Build(long? pcRemainingSeconds, int? minutesToBedtime, bool inBedtime, DateTimeOffset? lockedUntil,
-        DateTimeOffset? homeworkUntil, IEnumerable<(string App, long Used, long Max)> apps, DateTimeOffset now)
+        DateTimeOffset? homeworkUntil, IEnumerable<(string App, long Used, long Max)> apps, DateTimeOffset now, string? language = "en")
     {
         var lines = new List<string>();
         var tip = new List<string>();
+        string Text(string key, params object[] args) => ChildText.Get(language, key, args);
+        string Span(long seconds) => Duration(seconds, language);
 
         if (lockedUntil is { } locked && locked > now)
-            lines.Add($"This PC is locked until {ParentClock.ToRuleTime(locked):HH:mm}.");
+            lines.Add(Text(ChildText.LockedUntil, $"{ParentClock.ToRuleTime(locked):HH:mm}"));
         if (pcRemainingSeconds is { } left)
         {
-            lines.Add($"PC time left today: {Duration(left)}.");
-            tip.Add($"PC time left {Duration(left)}");
+            lines.Add(Text(ChildText.PcTimeLeftLine, Span(left)));
+            tip.Add(Text(ChildText.PcTimeLeftTip, Span(left)));
         }
-        if (inBedtime) lines.Add("It is bedtime.");
+        if (inBedtime) lines.Add(Text(ChildText.ItIsBedtime));
         else if (minutesToBedtime is { } mins)
         {
-            lines.Add($"Bedtime in {(mins >= 60 ? $"{mins / 60}h {mins % 60}m" : $"{mins} minutes")}.");
-            if (mins <= 120) tip.Add($"Bedtime in {(mins >= 60 ? $"{mins / 60}h {mins % 60}m" : $"{mins}m")}");
+            lines.Add(Text(ChildText.BedtimeInLine, mins >= 60 ? Span(mins * 60L) : ChildText.Minutes(language, mins)));
+            if (mins <= 120) tip.Add(Text(ChildText.BedtimeInTip, Span(mins * 60L)));
         }
         if (homeworkUntil is { } hw && hw > now)
         {
-            lines.Add($"Homework mode until {ParentClock.ToRuleTime(hw):HH:mm}.");
-            tip.Add($"Homework until {ParentClock.ToRuleTime(hw):HH:mm}");
+            lines.Add(Text(ChildText.HomeworkUntilLine, $"{ParentClock.ToRuleTime(hw):HH:mm}"));
+            tip.Add(Text(ChildText.HomeworkUntilTip, $"{ParentClock.ToRuleTime(hw):HH:mm}"));
         }
 
         var rows = apps.OrderBy(a => a.Max - a.Used).ToList();
@@ -46,17 +43,17 @@ public static class TimeLeftReport
         {
             var remaining = Math.Max(0, max - used);
             lines.Add(remaining == 0
-                ? $"{app}: no time left today (used {Duration(used)})."
-                : $"{app}: {Duration(remaining)} left of {Duration(max)}.");
+                ? Text(ChildText.AppUsedUp, app, Span(used))
+                : Text(ChildText.AppTimeLeftLine, app, Span(remaining), Span(max)));
         }
         if (rows.Count > 0)
         {
             var first = rows[0];
-            tip.Add($"{first.App} {Duration(Math.Max(0, first.Max - first.Used))} left");
+            tip.Add(Text(ChildText.AppTimeLeftTip, first.App, Span(Math.Max(0, first.Max - first.Used))));
         }
 
-        if (lines.Count == 0) lines.Add("No time limits are set for this account right now.");
-        var tooltip = tip.Count > 0 ? string.Join(" | ", tip) : "No time limits right now";
+        if (lines.Count == 0) lines.Add(Text(ChildText.NoLimitsLine));
+        var tooltip = tip.Count > 0 ? string.Join(" | ", tip) : Text(ChildText.NoLimitsTip);
         return new TimeLeftView(tooltip.Length > 120 ? tooltip[..117] + "..." : tooltip, lines);
     }
 
@@ -107,6 +104,7 @@ public static class TimeLeftReport
         catch { /* the database may be busy; the next refresh will fill it in */ }
 
         var homework = HomeworkState.Read();
-        return Build(pcRemaining, untilBed, inBed, lockedUntil, HomeworkState.IsActive(homework, now) ? homework!.UntilUtc : null, apps, now);
+        var language = await db.GetSettingAsync("UiLanguage", "en");
+        return Build(pcRemaining, untilBed, inBed, lockedUntil, HomeworkState.IsActive(homework, now) ? homework!.UntilUtc : null, apps, now, language);
     }
 }

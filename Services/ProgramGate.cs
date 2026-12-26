@@ -169,10 +169,9 @@ public sealed class ProgramGate : IDisposable
                 if (isNew || !_told.TryGetValue(key, out var last) || DateTime.UtcNow - last > TellAgain)
                 {
                     _told[key] = DateTime.UtcNow;
-                    ChildNotice.Show(answer == ProgramApprovals.Blocked
-                        ? $"Your parent has not allowed {label} on this PC."
-                        : isNew ? $"{label} is new on this PC, so your parent has to allow it first. They have been asked."
-                                : $"{label} is still waiting for your parent's OK.");
+                    var language = await _db.GetSettingAsync("UiLanguage", "en");
+                    ChildNotice.Show(ChildText.Get(language, answer == ProgramApprovals.Blocked ? ChildText.ProgramNotAllowed
+                        : isNew ? ChildText.ProgramIsNew : ChildText.ProgramStillWaiting, label));
                 }
             }
             finally { _busy.Release(); }

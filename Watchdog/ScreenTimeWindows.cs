@@ -110,16 +110,14 @@ internal static class ScreenTimeWindows
         finally { WTSFreeMemory(buffer); }
         return result;
     }
-    internal static void Warn(int session, string message)
+    internal static void Warn(int session, string title, string message)
     {
-        const string title = "Monitor & Control - PC time";
         WTSSendMessageW(IntPtr.Zero, session, title, title.Length * 2, message, message.Length * 2,
             0x40, 30, out _, false);
     }
     /// <summary>Shows a Yes/No box on the child's desktop and waits for the answer (or the timeout).</summary>
-    internal static bool Ask(int session, string message)
+    internal static bool Ask(int session, string title, string message)
     {
-        const string title = "Monitor & Control - PC time";
         // MB_YESNO | MB_ICONQUESTION; IDYES = 6.
         return WTSSendMessageW(IntPtr.Zero, session, title, title.Length * 2, message, message.Length * 2,
             0x24, 45, out var response, true) && response == 6;

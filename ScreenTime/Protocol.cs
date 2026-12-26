@@ -33,6 +33,9 @@ public sealed class ScreenTimeRequest
     /// <summary>For "set-blocked-sites": rules for the calling Windows account only (the service works out who is calling).</summary>
     public List<string> AccountBlockedHosts { get; set; } = new();
     public List<string> AccountAllowedHosts { get; set; } = new();
+    /// <summary>For "set-blocked-sites": the dashboard's language ("en", "es", "de", "fr", "ru"), so the service's
+    /// messages to the child (PC time, breaks, bedtime, new programs) are shown in it.</summary>
+    public string UiLanguage { get; set; } = "";
     /// <summary>For "dismiss-request": only this request (empty = every waiting request from the account).</summary>
     public string RequestId { get; set; } = "";
     /// <summary>For "timezone-accept": the Windows time zone the parent saw and approved.</summary>

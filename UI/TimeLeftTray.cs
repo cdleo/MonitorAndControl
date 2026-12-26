@@ -1,4 +1,5 @@
 using MonitorAndControl.Data;
+using MonitorAndControl.ScreenTime;
 using MonitorAndControl.Services;
 
 namespace MonitorAndControl.UI;
@@ -13,6 +14,7 @@ public sealed class TimeLeftTray : IDisposable
     private readonly NotifyIcon _icon;
     private readonly System.Windows.Forms.Timer _timer;
     private TimeLeftView? _last;
+    private string _language = "en";
     private bool _busy;
 
     public TimeLeftTray(UsageDatabase db)
@@ -43,6 +45,7 @@ public sealed class TimeLeftTray : IDisposable
                 _icon.Visible = false;
                 return;
             }
+            _language = await _db.GetSettingAsync("UiLanguage", "en");
             _last = await TimeLeftReport.CollectAsync(_db);
             _icon.Text = _last.Tooltip;
             _icon.Visible = true;
@@ -53,9 +56,9 @@ public sealed class TimeLeftTray : IDisposable
 
     private void ShowDetails()
     {
-        var text = string.Join("\n", (_last?.Lines ?? new List<string> { "Loading..." }));
+        var text = string.Join("\n", (_last?.Lines ?? new List<string> { ChildText.Get(_language, ChildText.Loading) }));
         if (text.Length > 250) text = text[..247] + "...";
-        _icon.ShowBalloonTip(10000, "Time left", text, ToolTipIcon.None);
+        _icon.ShowBalloonTip(10000, ChildText.Get(_language, ChildText.TimeLeftTitle), text, ToolTipIcon.None);
     }
 
     public void Dispose()

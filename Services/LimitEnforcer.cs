@@ -28,6 +28,8 @@ public class LimitEnforcer
     public event Action<string, int>? OnCountdownTick;
     public event Action<string>? OnAppKilled;
     public event Action<string>? OnAppTerminatedBySchedule;
+    /// <summary>An app whose time was already used up today was opened again (and closed at once).</summary>
+    public event Action<string>? OnExceededAppReopened;
 
     public DateTimeOffset? PausedUntil => _pausedUntil;
     public bool IsPaused => _pausedUntil.HasValue && _pausedUntil.Value > DateTimeOffset.Now;
@@ -113,6 +115,7 @@ public class LimitEnforcer
         {
             KillAppProcesses(app);
             OnAppKilled?.Invoke(app);
+            OnExceededAppReopened?.Invoke(app);
         }
 
         // A new app of a category whose group has used up today's time (a game first opened today).

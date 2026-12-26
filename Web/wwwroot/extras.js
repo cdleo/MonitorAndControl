@@ -133,6 +133,9 @@ window.addEventListener('load', () => {
   // "Allow" in a new-program or website alert: #screen-time&program=<id>, #limits&site=<id>.
   if (view === 'screen-time' && /^[A-Za-z0-9_-]{1,64}$/.test(options.program || '')) screenPendingProgram = options.program;
   if (view === 'limits' && /^[A-Za-z0-9_-]{1,64}$/.test(options.site || '')) sitePendingRequest = options.site;
+  // "Add 15 min" in an app time request alert: #limits&apptime=<id>&grant=15.
+  if (view === 'limits' && /^[A-Za-z0-9_-]{1,64}$/.test(options.apptime || '') && /^\d{1,3}$/.test(options.grant || ''))
+    appTimePendingGrant = { id: options.apptime, minutes: Math.min(Math.max(Number(options.grant), 1), 240) };
   if (/^[a-z-]{1,20}$/.test(view)) document.querySelector(`.sidebar nav a[data-view="${view}"]`)?.click();
 });
 

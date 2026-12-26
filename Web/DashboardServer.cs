@@ -27,7 +27,10 @@ public class DashboardServer
     };
 
     public static int Port { get; set; } = 5000;
-    private static string _adminToken = "";
+    // The signed-in session: the SHA-256 of the cookie value and when it began (see LoadAdminSessionAsync).
+    private static string _adminTokenHash = "";
+    private static DateTimeOffset _adminTokenIssuedUtc;
+    private static readonly TimeSpan AdminSessionLifetime = TimeSpan.FromDays(30);
     private static bool _adminPasswordSet;
     private static readonly ConcurrentDictionary<string, AuthAttemptState> AuthAttempts = new(StringComparer.OrdinalIgnoreCase);
     private const int MaxFailedLoginAttempts = 5;
@@ -59,7 +62,7 @@ public class DashboardServer
     {
         var port = config.DashboardPort;
         Port = port;
-        _adminToken = await GetOrCreateAdminTokenAsync(db);
+        await LoadAdminSessionAsync(db);
         _adminPasswordSet = !string.IsNullOrEmpty(await db.GetSettingAsync("DashboardAdminPasswordHash", ""));
 
         var wwwroot = Path.Combine(AppContext.BaseDirectory, "wwwroot");
@@ -133,7 +136,20 @@ public class DashboardServer
         var notifier = new NotificationService(db);
         MapApiEndpoints(_app, db, tracker, enforcer, scheduler, usageTracker, discovery, notifier, emailService);
 
-        await _app.StartAsync();
+        try
+        {
+            await _app.StartAsync();
+        }
+        catch
+        {
+            // Usually another account's DeviceMon holds the port. Kestrel cannot start the same
+            // app twice, so drop it: the caller tries again later with a new one.
+            var failed = _app;
+            _app = null;
+            notifier.Dispose();
+            await failed.DisposeAsync();
+            throw;
+        }
     }
 
     private static void MapApiEndpoints(WebApplication app, UsageDatabase db, WindowTracker tracker,
@@ -178,16 +194,28 @@ public class DashboardServer
             }
 
             ResetLoginRateLimit(ctx);
-            await RotateAdminTokenAsync(db);
-            SetAdminCookie(ctx);
+            SetAdminCookie(ctx, await RotateAdminTokenAsync(db));
             return Results.Ok(new { passwordSet = true });
         });
 
-        app.MapGet("/api/auth/status", () =>
-            Results.Ok(new { passwordSet = _adminPasswordSet }));
-
-        app.MapPost("/api/auth/logout", (HttpContext ctx) =>
+        // Public: the login page needs the saved language before anyone has signed in, and every
+        // browser should start in it instead of in whatever it last stored for itself.
+        app.MapGet("/api/auth/status", async () =>
         {
+            var language = await db.GetSettingAsync("UiLanguage", "en");
+            return Results.Ok(new
+            {
+                passwordSet = _adminPasswordSet,
+                uiLanguage = AllowedLanguages.Contains(language) ? language.ToLowerInvariant() : "en"
+            });
+        });
+
+        app.MapPost("/api/auth/logout", async (HttpContext ctx) =>
+        {
+            // The session now outlives DeviceMon restarts, so signing out has to end it here too,
+            // not only drop this browser's cookie.
+            if (IsValidAdminToken(GetProvidedAdminToken(ctx)))
+                await EndAdminSessionAsync(db);
             ClearAdminCookie(ctx);
             return Results.Ok(new { status = "logged_out" });
         });
@@ -233,8 +261,7 @@ public class DashboardServer
 
             await db.SetSettingAsync("DashboardAdminPasswordHash", PasswordHasher.Hash(newPassword));
             _adminPasswordSet = true;
-            await RotateAdminTokenAsync(db);
-            SetAdminCookie(ctx);
+            SetAdminCookie(ctx, await RotateAdminTokenAsync(db));
             return Results.Ok(new { status = "password_set" });
         });
 
@@ -243,8 +270,7 @@ public class DashboardServer
             var auth = RequireWriteAccess(ctx);
             if (auth != null) return auth;
 
-            await RotateAdminTokenAsync(db);
-            SetAdminCookie(ctx);
+            SetAdminCookie(ctx, await RotateAdminTokenAsync(db));
             Logger.Instance.Warn("Dashboard admin token rotated");
             return Results.Ok(new { status = "rotated" });
         });
@@ -307,6 +333,13 @@ public class DashboardServer
                 var answered = await db.AnswerSiteRequestAsync(action.RequestId[QuickActions.SitePrefix.Length..], allowed: false);
                 await db.MarkQuickActionUsedAsync(hash);
                 Logger.Instance.Info("A website request was declined from a phone alert.");
+                return Results.Json(new { message = answered ? "Declined. The child will be told." : "This request was already answered." });
+            }
+            if (action.RequestId.StartsWith(QuickActions.AppPrefix, StringComparison.Ordinal))
+            {
+                var answered = await db.DeclineAppTimeRequestAsync(action.RequestId[QuickActions.AppPrefix.Length..]);
+                await db.MarkQuickActionUsedAsync(hash);
+                Logger.Instance.Info("A request for more app time was declined from a phone alert.");
                 return Results.Json(new { message = answered ? "Declined. The child will be told." : "This request was already answered." });
             }
             try
@@ -1249,6 +1282,57 @@ public class DashboardServer
             return await db.AnswerSiteRequestAsync(id, allowed: false) ? Results.Ok() : Results.BadRequest(new { error = "This request was already answered." });
         });
 
+        // "Ask for more time" from an app's limit warning: requests waiting for an answer, and whether
+        // the child may ask at all. Adding time is bonus time for the app (which answers every waiting
+        // request for it); declining adds nothing.
+        app.MapGet("/api/app-time-requests", async () =>
+            Results.Json(new
+            {
+                enabled = await db.GetSettingAsync("AppTimeRequestsEnabled", "true") == "true",
+                requests = (await db.GetAppTimeRequestsAsync()).Select(r => new { r.Id, r.UserSid, r.Account, r.AppName, r.CreatedUtc })
+            }, JsonOpts));
+
+        app.MapPost("/api/app-time-requests/settings", async (HttpContext ctx) =>
+        {
+            var auth = RequireWriteAccess(ctx);
+            if (auth != null) return auth;
+            using var doc = await TryParseBodyAsync(ctx);
+            if (doc == null || doc.RootElement.ValueKind != JsonValueKind.Object ||
+                !doc.RootElement.TryGetProperty("enabled", out var enabled) || enabled.ValueKind is not (JsonValueKind.True or JsonValueKind.False))
+                return Results.BadRequest(new { error = "Invalid request." });
+            await db.SetSettingAsync("AppTimeRequestsEnabled", enabled.GetBoolean() ? "true" : "false");
+            return Results.Ok();
+        });
+
+        app.MapPost("/api/app-time-requests/{id}/grant", async (HttpContext ctx, string id) =>
+        {
+            var auth = RequireWriteAccess(ctx);
+            if (auth != null) return auth;
+            using var doc = await TryParseBodyAsync(ctx);
+            var minutes = doc != null && doc.RootElement.ValueKind == JsonValueKind.Object &&
+                doc.RootElement.TryGetProperty("minutes", out var m) && m.TryGetInt32(out var value) ? value : 0;
+            if (!InputValidation.IsValidBonusMinutes(minutes))
+                return Results.BadRequest(new { error = "Bonus time requires a valid app name and 1-240 minutes." });
+            var request = (await db.GetAppTimeRequestsAsync()).FirstOrDefault(r => r.Id == id);
+            if (request == null)
+                return Results.BadRequest(new { error = "This request was already answered." });
+            // Also for an app limited for this account only (the general bonus buttons need a limit for everyone).
+            if (!await AppTimeRequestService.HasLimitAsync(db, request.AppName, request.UserSid))
+                return Results.BadRequest(new { error = "Bonus time can only be granted to apps with a limit." });
+
+            var totalBonusMinutes = await db.AddTodayBonusMinutesAsync(request.AppName, minutes);
+            enforcer.ClearExceeded(request.AppName);
+            Logger.Instance.Warn($"Bonus time granted on request: {request.AppName} +{minutes} min today ({totalBonusMinutes} min total)");
+            return Results.Ok(new { status = "granted", appName = request.AppName, bonusMinutes = totalBonusMinutes });
+        });
+
+        app.MapPost("/api/app-time-requests/{id}/decline", async (HttpContext ctx, string id) =>
+        {
+            var auth = RequireWriteAccess(ctx);
+            if (auth != null) return auth;
+            return await db.DeclineAppTimeRequestAsync(id) ? Results.Ok() : Results.BadRequest(new { error = "This request was already answered." });
+        });
+
         // Apps that are never closed (schedule, limits, homework mode, Block now, new-program checks).
         app.MapGet("/api/always-allowed", async () => Results.Json(new { apps = await db.GetAlwaysAllowedAppsAsync() }, JsonOpts));
 
@@ -1878,27 +1962,56 @@ public class DashboardServer
         });
     }
 
-    private static async Task<string> GetOrCreateAdminTokenAsync(UsageDatabase db)
+    /// <summary>
+    /// Picks up the signed-in session from the database, so it survives DeviceMon restarts and the
+    /// switch between Windows accounts (each account runs its own DeviceMon on the same database).
+    /// Before, every start made a new session, so the parent had to sign in again each time anyone
+    /// signed in to Windows. Only the session's hash is stored, never a usable cookie.
+    /// </summary>
+    internal static async Task LoadAdminSessionAsync(UsageDatabase db)
     {
-        var token = CreateAdminToken();
-        await PersistAdminTokenHashAsync(db, token);
-        return token;
+        var hash = await db.GetSettingAsync("DashboardAdminTokenHash", "");
+        var issued = await db.GetSettingAsync("DashboardAdminTokenIssuedUtc", "");
+        if (hash.Length == 64 &&
+            DateTimeOffset.TryParse(issued, System.Globalization.CultureInfo.InvariantCulture,
+                System.Globalization.DateTimeStyles.RoundtripKind, out var issuedUtc) &&
+            issuedUtc + AdminSessionLifetime > DateTimeOffset.UtcNow)
+        {
+            _adminTokenHash = hash;
+            _adminTokenIssuedUtc = issuedUtc;
+        }
+        else
+        {
+            // No session yet, an expired one, or one from a version that did not record when it began.
+            _adminTokenHash = "";
+        }
     }
 
     private static string CreateAdminToken() =>
         Convert.ToHexString(RandomNumberGenerator.GetBytes(24)).ToLowerInvariant();
 
-    private static async Task RotateAdminTokenAsync(UsageDatabase db)
+    private static string HashAdminToken(string token) =>
+        Convert.ToHexString(SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(token))).ToLowerInvariant();
+
+    internal static async Task EndAdminSessionAsync(UsageDatabase db)
     {
-        _adminToken = CreateAdminToken();
-        await PersistAdminTokenHashAsync(db, _adminToken);
+        _adminTokenHash = "";
+        await db.SetSettingAsync("DashboardAdminTokenHash", "");
+        await db.SetSettingAsync("DashboardAdminTokenIssuedUtc", "");
     }
 
-    private static async Task PersistAdminTokenHashAsync(UsageDatabase db, string token)
+    /// <summary>Starts a new session (sign-in, password change): the previous one stops working. Returns the cookie value.</summary>
+    internal static async Task<string> RotateAdminTokenAsync(UsageDatabase db)
     {
-        var hash = Convert.ToHexString(SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(token))).ToLowerInvariant();
+        var token = CreateAdminToken();
+        var hash = HashAdminToken(token);
+        var issuedUtc = DateTimeOffset.UtcNow;
         await db.SetSettingAsync("DashboardAdminTokenHash", hash);
+        await db.SetSettingAsync("DashboardAdminTokenIssuedUtc", issuedUtc.ToString("O"));
         await db.SetSettingAsync("DashboardAdminToken", "");
+        _adminTokenHash = hash;
+        _adminTokenIssuedUtc = issuedUtc;
+        return token;
     }
 
     private static IResult? CheckLoginRateLimit(HttpContext ctx)
@@ -1976,16 +2089,33 @@ public class DashboardServer
         if (ctx.Request.Path.StartsWithSegments("/api"))
             return false;
 
-        var path = ctx.Request.Path.Value ?? "";
-        if (path.Equals("/login.html", StringComparison.OrdinalIgnoreCase) ||
-            path.Equals("/quick.html", StringComparison.OrdinalIgnoreCase) ||
-            path.Equals("/favicon.ico", StringComparison.OrdinalIgnoreCase))
+        if (IsPublicAsset(ctx.Request.Path.Value ?? ""))
             return false;
 
         if (!_adminPasswordSet)
             return !IsLocalSetupAllowed(ctx);
 
         return !IsValidAdminToken(GetProvidedAdminToken(ctx));
+    }
+
+    /// <summary>
+    /// Files served without signing in: the login page, the decline-only quick page, the icon, and
+    /// the translation files (UI text only), which the login page needs before anyone has signed in.
+    /// Before, a translation request without a session got the login page back, and the dashboard
+    /// took that failure as a reason to switch to English and remember it.
+    /// </summary>
+    internal static bool IsPublicAsset(string path)
+    {
+        if (path.Equals("/login.html", StringComparison.OrdinalIgnoreCase) ||
+            path.Equals("/quick.html", StringComparison.OrdinalIgnoreCase) ||
+            path.Equals("/favicon.ico", StringComparison.OrdinalIgnoreCase))
+            return true;
+
+        const string folder = "/i18n/", extension = ".json";
+        return path.Length > folder.Length + extension.Length &&
+            path.StartsWith(folder, StringComparison.OrdinalIgnoreCase) &&
+            path.EndsWith(extension, StringComparison.OrdinalIgnoreCase) &&
+            AllowedLanguages.Contains(path[folder.Length..^extension.Length]);
     }
 
     private static bool IsLocalSetupAllowed(HttpContext ctx) =>
@@ -1999,18 +2129,22 @@ public class DashboardServer
         return provided;
     }
 
-    private static bool IsValidAdminToken(string? provided)
+    internal static bool IsValidAdminToken(string? provided)
     {
-        var providedBytes = System.Text.Encoding.UTF8.GetBytes(provided ?? "");
-        var expectedBytes = System.Text.Encoding.UTF8.GetBytes(_adminToken);
-        return !string.IsNullOrWhiteSpace(_adminToken) &&
-            providedBytes.Length == expectedBytes.Length &&
+        var expected = _adminTokenHash;
+        if (string.IsNullOrWhiteSpace(provided) || expected.Length == 0 ||
+            _adminTokenIssuedUtc + AdminSessionLifetime <= DateTimeOffset.UtcNow)
+            return false;
+
+        var providedBytes = System.Text.Encoding.ASCII.GetBytes(HashAdminToken(provided));
+        var expectedBytes = System.Text.Encoding.ASCII.GetBytes(expected);
+        return providedBytes.Length == expectedBytes.Length &&
             CryptographicOperations.FixedTimeEquals(providedBytes, expectedBytes);
     }
 
-    private static void SetAdminCookie(HttpContext ctx)
+    private static void SetAdminCookie(HttpContext ctx, string token)
     {
-        ctx.Response.Cookies.Append(AdminCookieName, _adminToken, new CookieOptions
+        ctx.Response.Cookies.Append(AdminCookieName, token, new CookieOptions
         {
             HttpOnly = true,
             Secure = IsExternalHttps(ctx),

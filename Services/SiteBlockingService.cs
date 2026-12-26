@@ -37,14 +37,16 @@ public sealed class SiteBlockingService : IDisposable
             var (blocked, allowed, ownBlocked, ownAllowed, allowOnly, safe, homework) = await RulesForAsync(_db, AccountIdentity.CurrentSid);
             CurrentPlan = SiteBlocking.ComputePlan(blocked.Concat(ownBlocked), allowed.Concat(ownAllowed), allowOnly, safe, null, homework);
 
+            // The dashboard's language goes along, so the service's messages to the child are shown in it.
+            var language = ChildText.Normalize(await _db.GetSettingAsync("UiLanguage", "en"));
             var key = string.Join('|', blocked) + "#" + string.Join('|', allowed) + $"#{allowOnly}#{safe}#{homework}#" +
-                      string.Join('|', ownBlocked) + "#" + string.Join('|', ownAllowed);
+                      string.Join('|', ownBlocked) + "#" + string.Join('|', ownAllowed) + "#" + language;
             if (key == _lastSent && DateTime.UtcNow - _lastSentAt < Refresh) return;
 
             var reply = await ScreenTimeClient.SendAsync(new ScreenTimeRequest
             {
                 Command = "set-blocked-sites", BlockedHosts = blocked, AllowedHosts = allowed, AllowOnly = allowOnly, SafeBrowsing = safe,
-                AccountBlockedHosts = ownBlocked, AccountAllowedHosts = ownAllowed
+                AccountBlockedHosts = ownBlocked, AccountAllowedHosts = ownAllowed, UiLanguage = language
             }, CancellationToken.None);
             if (reply.Ok)
             {

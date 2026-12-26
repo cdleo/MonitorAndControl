@@ -41,7 +41,8 @@ public sealed class SiteRequestService : IDisposable
             // One question at a time; the browser keeps showing the blocked page every few seconds.
             if (Interlocked.Exchange(ref _asking, 1) != 0) return;
             _asked[host] = DateTime.UtcNow;
-            ChildNotice.Ask($"{host} is blocked on this PC. Ask your parent to allow it?", yesNo: true, yes =>
+            var language = await _db.GetSettingAsync("UiLanguage", "en");
+            ChildNotice.Ask(ChildText.Get(language, ChildText.SiteAsk, host), yesNo: true, yes =>
             {
                 Volatile.Write(ref _asking, 0);
                 if (yes) _ = RecordAsync(sid, host);
@@ -56,8 +57,8 @@ public sealed class SiteRequestService : IDisposable
         {
             var added = await _db.AddSiteRequestAsync(new SiteRequest { UserSid = sid, Account = Environment.UserName, Host = host });
             Logger.Instance.Info($"Asked the parent to allow {host}.");
-            ChildNotice.Show(added ? $"Your parent has been asked about {host}. You will be told their answer."
-                                   : $"Your parent has already been asked about {host}. Please wait for their answer.");
+            var language = await _db.GetSettingAsync("UiLanguage", "en");
+            ChildNotice.Show(ChildText.Get(language, added ? ChildText.SiteAsked : ChildText.SiteAlreadyAsked, host));
         }
         catch (Exception ex) { Logger.Instance.Warn("Could not record the website request: " + ex.Message); }
     }
@@ -72,9 +73,8 @@ public sealed class SiteRequestService : IDisposable
             foreach (var request in (await _db.GetSiteRequestsAsync(null, sid)).Where(r => !r.Told && r.State != "waiting"))
             {
                 if (!await _db.MarkSiteRequestToldAsync(request.Id)) continue;
-                ChildNotice.Show(request.State == "allowed"
-                    ? $"Your parent allowed {request.Host}. It opens within a minute."
-                    : $"Your parent did not allow {request.Host} this time.");
+                var language = await _db.GetSettingAsync("UiLanguage", "en");
+                ChildNotice.Show(ChildText.Get(language, request.State == "allowed" ? ChildText.SiteAllowed : ChildText.SiteDeclined, request.Host));
             }
         }
         catch (Exception ex) { Logger.Instance.Warn("Could not check website answers: " + ex.Message); }
