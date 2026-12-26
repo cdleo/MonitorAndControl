@@ -488,6 +488,7 @@ Besides per-app limits, you can give a standard Windows account a **daily PC-tim
 - **Ask for more time from the box (you answer from your phone):** the same box has an **Ask for more time** button for the child (mouse click only). Pressing it sends you an alert within about 10 seconds, and the account waits **5 minutes** for your answer instead of being signed out:
   - The PC locks (back to the Windows sign-in screen, programs still open) a few seconds after the child asks, and again a few seconds after each sign-in, until you answer. The box stays open meanwhile, counting down, so a parent at the PC can still type the PIN.
   - Keeping the account signed in keeps DeviceMon running, so the dashboard answers your phone. Tap **Add 15 min** or **Add 30 min** in the alert (or **Add 15 / 30 / 60 min** in **PC Time**) and enter the remote PIN: the child can sign in again and carry on, and is told until when.
+  - Bonus minutes saved in the **PC Time** form answer the request too: the wait ends and the box closes. At bedtime, where bonus time does nothing, the account may stay signed in that many minutes instead.
   - **Not now**, or no answer within 5 minutes, signs the account out as before. After that the box offers to ask again only 30 minutes later (and the PIN still works).
   - Your phone must reach the dashboard: at home on the Wi-Fi, or through a VPN. The remote PIN must be set (without it there is no box).
 - Requires the GameHost service to be installed and running.
