@@ -542,7 +542,7 @@
   "{name} asked for more PC time.": "{name} hat um mehr PC-Zeit gebeten.",
   "Add {n} min": "{n} Min. hinzufügen",
   "Fills in {n} extra minutes for today. Press Save settings to apply them.": "Trägt {n} zusätzliche Minuten für heute ein. Klicken Sie auf Einstellungen speichern, um sie anzuwenden.",
-  "The child asked for more PC time. Approve to fill in the extra minutes, then save.": "Das Kind hat um mehr PC-Zeit gebeten. Genehmigen Sie, um die zusätzlichen Minuten einzutragen, und speichern Sie dann.",
+  "The child asked for more PC time. Add minutes to approve it, or choose Not now.": "Das Kind hat um mehr PC-Zeit gebeten. Fügen Sie Minuten hinzu, um zuzustimmen, oder wählen Sie Jetzt nicht.",
   "Bedtime (sign out from)": "Schlafenszeit (Abmeldung ab)",
   "Wake-up time (sign in allowed from)": "Aufstehzeit (Anmeldung erlaubt ab)",
   "Weekend bedtime (Fri and Sat nights, optional)": "Wochenend-Schlafenszeit (Fr- und Sa-Nächte, optional)",
@@ -814,5 +814,7 @@
   "Could not save the setting. Try again.": "Die Einstellung konnte nicht gespeichert werden. Erneut versuchen.",
   "Bonus time can only be granted to apps with a limit.": "Bonuszeit kann nur Apps mit einem Limit gegeben werden.",
   "Bonus time requires a valid app name and 1-240 minutes.": "Für Bonuszeit sind ein gültiger App-Name und 1–240 Minuten nötig.",
-  "Allowed with the PIN on the PC until {time}.": "Mit der PIN am PC erlaubt bis {time} Uhr."
+  "Allowed with the PIN on the PC until {time}.": "Mit der PIN am PC erlaubt bis {time} Uhr.",
+  "{name} asked for more PC time and is waiting until {time}.": "{name} hat um mehr PC-Zeit gebeten und wartet bis {time} Uhr.",
+  "Give {n} more minutes now. Needs your approval.": "Jetzt {n} Minuten mehr geben. Erfordert Ihre Zustimmung."
 }

@@ -542,7 +542,7 @@
   "{name} asked for more PC time.": "{name} попросил(а) больше времени за ПК.",
   "Add {n} min": "Добавить {n} мин",
   "Fills in {n} extra minutes for today. Press Save settings to apply them.": "Подставляет {n} дополнительных минут на сегодня. Нажмите «Сохранить настройки», чтобы применить.",
-  "The child asked for more PC time. Approve to fill in the extra minutes, then save.": "Ребёнок попросил больше времени за ПК. Одобрите, чтобы подставить дополнительные минуты, затем сохраните.",
+  "The child asked for more PC time. Add minutes to approve it, or choose Not now.": "Ребёнок попросил больше времени за ПК. Добавьте минуты, чтобы одобрить, или выберите «Не сейчас».",
   "Bedtime (sign out from)": "Отбой (выход из системы с)",
   "Wake-up time (sign in allowed from)": "Подъём (вход разрешён с)",
   "Weekend bedtime (Fri and Sat nights, optional)": "Отбой в выходные (ночи с пятницы и субботы, необязательно)",
@@ -814,5 +814,7 @@
   "Could not save the setting. Try again.": "Не удалось сохранить настройку. Повторите попытку.",
   "Bonus time can only be granted to apps with a limit.": "Бонусное время можно выдать только приложениям с лимитом.",
   "Bonus time requires a valid app name and 1-240 minutes.": "Для бонусного времени нужно правильное название приложения и от 1 до 240 минут.",
-  "Allowed with the PIN on the PC until {time}.": "Разрешено PIN-кодом на ПК до {time}."
+  "Allowed with the PIN on the PC until {time}.": "Разрешено PIN-кодом на ПК до {time}.",
+  "{name} asked for more PC time and is waiting until {time}.": "{name} попросил(а) больше времени за ПК и ждёт до {time}.",
+  "Give {n} more minutes now. Needs your approval.": "Дать ещё {n} мин сейчас. Требуется ваше подтверждение."
 }

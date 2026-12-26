@@ -10,6 +10,13 @@ public sealed class TimeRequest
     public string Name { get; set; } = "";
     public DateTimeOffset CreatedUtc { get; set; } = DateTimeOffset.UtcNow;
     public bool Resolved { get; set; }
+    /// <summary>
+    /// Set for a request made in the box at bedtime or with no PC time left: the account is locked waiting for the
+    /// answer until then, and signed out if none comes (SignInAsks).
+    /// </summary>
+    public DateTimeOffset? AnswerByUtc { get; set; }
+    /// <summary>With <see cref="AnswerByUtc"/>: true when it was bedtime, false when the day's PC time was used up.</summary>
+    public bool Bedtime { get; set; }
 }
 
 public static class TimeRequestStore
@@ -43,6 +50,25 @@ public static class TimeRequestStore
         ScreenTimeFiles.WriteAtomic(path, all.OrderBy(r => r.CreatedUtc).TakeLast(MaxEntries).ToList());
         return true;
     }
+
+    /// <summary>
+    /// A request from the box at bedtime or with no PC time left, answered by <paramref name="answerBy"/> or not at
+    /// all. A request the account still has open is closed, so the parent answers this one (and gets a new alert).
+    /// </summary>
+    public static TimeRequest AddWaiting(string sid, string name, DateTimeOffset now, DateTimeOffset answerBy, bool bedtime, string? path = null)
+    {
+        path ??= Path;
+        var all = Read(path).Where(r => now - r.CreatedUtc < TimeSpan.FromDays(2)).ToList();
+        foreach (var open in all.Where(r => r.UserSid == sid && !r.Resolved)) open.Resolved = true;
+        var request = new TimeRequest { UserSid = sid, Name = name, CreatedUtc = now, AnswerByUtc = answerBy, Bedtime = bedtime };
+        all.Add(request);
+        ScreenTimeFiles.WriteAtomic(path, all.OrderBy(r => r.CreatedUtc).TakeLast(MaxEntries).ToList());
+        return request;
+    }
+
+    /// <summary>The account's request <paramref name="requestId"/>, while it is still waiting for an answer.</summary>
+    public static TimeRequest? FindPending(string sid, string requestId, DateTimeOffset now, string? path = null) =>
+        string.IsNullOrEmpty(requestId) ? null : Pending(now, path).FirstOrDefault(r => r.UserSid == sid && r.Id == requestId);
 
     /// <summary>Marks the account's waiting requests as answered (only <paramref name="requestId"/> when given).</summary>
     public static int Resolve(string sid, string? path = null, string? requestId = null)

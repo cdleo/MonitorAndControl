@@ -9,6 +9,8 @@ internal static class SessionLauncher
 {
     [DllImport("kernel32.dll", SetLastError = true)]
     private static extern uint WaitForSingleObject(SafeProcessHandle handle, uint milliseconds);
+    [DllImport("kernel32.dll", SetLastError = true)]
+    private static extern bool TerminateProcess(SafeProcessHandle handle, uint exitCode);
 
     /// <summary>Returns the new process's handle (the caller disposes it) and its id.</summary>
     internal static (SafeProcessHandle Process, int ProcessId) Start(uint sessionId, string exePath, string arguments)
@@ -58,6 +60,12 @@ internal static class SessionLauncher
         {
             NativeMethods.CloseHandle(userToken);
         }
+    }
+
+    /// <summary>Ends a process this service started (a box that is no longer needed).</summary>
+    internal static void Stop(SafeProcessHandle process)
+    {
+        if (!HasExited(process)) TerminateProcess(process, 0);
     }
 
     /// <summary>True once the process has ended (or its handle is no longer usable).</summary>

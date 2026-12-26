@@ -47,15 +47,22 @@ public sealed class SignInPassStore
 
     /// <summary>
     /// The command line for the box (PopupHost.exe --signin-pin ...): everything it shows, in the dashboard's
-    /// language. The PIN itself is checked by the service, never by the box.
+    /// language. The PIN itself is checked by the service, never by the box. With <paramref name="askAgainAt"/> the
+    /// child asked a short while ago (SignInAsks): the box says when they may ask again instead of the ask button.
     /// </summary>
-    public static string PromptArguments(string? language, bool bedtime)
+    public static string PromptArguments(string? language, bool bedtime, DateTimeOffset? askAgainAt = null)
     {
         string Text(string key, params object[] args) => ChildText.Get(language, key, args);
         var json = JsonSerializer.Serialize(new
         {
             title = Text(ChildText.Title),
             heading = Text(bedtime ? ChildText.ItIsBedtime : ChildText.PcTimeUsedUp),
+            askPrompt = Text(ChildText.AskPrompt),
+            askText = askAgainAt == null ? Text(ChildText.AskButton) : "",
+            askNote = askAgainAt is { } at ? Text(ChildText.AskAgainAt, $"{ParentClock.ToRuleTime(at):HH:mm}") : "",
+            askSendingText = Text(ChildText.AskSending),
+            askCountdownTemplate = Text(ChildText.AskCountdown, "{time}"),
+            askFailedText = Text(ChildText.AskFailed),
             message = Text(ChildText.PinPrompt),
             pinLabel = Text(ChildText.PinLabel),
             timeLabel = Text(ChildText.PinTimeLabel),
@@ -79,8 +86,12 @@ public sealed class SignInPassStore
             return _record.Passes.TryGetValue(userSid, out var until) && until > now ? until : null;
     }
 
-    /// <summary>Lets the account stay signed in for <paramref name="minutes"/> from now, and saves it.</summary>
-    public SignInUnlock Grant(string userSid, string name, int minutes, DateTimeOffset now)
+    /// <summary>
+    /// Lets the account stay signed in <paramref name="minutes"/> longer (from now, or from the end of a pass it
+    /// already has), and saves it. <paramref name="atThePc"/> is false when the parent answered a request from
+    /// their phone or the dashboard: only the PIN typed on the PC is counted for the parent's alert.
+    /// </summary>
+    public SignInUnlock Grant(string userSid, string name, int minutes, DateTimeOffset now, bool atThePc = true)
     {
         if (!IsChoice(minutes)) throw new ArgumentOutOfRangeException(nameof(minutes));
         if (!userSid.StartsWith("S-1-5-21-", StringComparison.Ordinal)) throw new ArgumentException("Not a local account.", nameof(userSid));
@@ -89,11 +100,13 @@ public sealed class SignInPassStore
             var next = new Record
             {
                 Passes = _record.Passes.Where(p => p.Value > now && p.Key != userSid).ToDictionary(p => p.Key, p => p.Value),
-                TotalUnlocks = _record.TotalUnlocks + 1
+                TotalUnlocks = _record.TotalUnlocks + (atThePc ? 1 : 0),
+                Last = _record.Last
             };
-            var unlock = new SignInUnlock(userSid, name, minutes, now, now.AddMinutes(minutes));
+            var start = _record.Passes.TryGetValue(userSid, out var running) && running > now ? running : now;
+            var unlock = new SignInUnlock(userSid, name, minutes, now, start.AddMinutes(minutes));
             next.Passes[userSid] = unlock.UntilUtc;
-            next.Last = unlock;
+            if (atThePc) next.Last = unlock;
             var directory = Path.GetDirectoryName(_path);
             if (!string.IsNullOrEmpty(directory)) Directory.CreateDirectory(directory);
             ScreenTimeFiles.WriteAtomic(_path, next);

@@ -18,6 +18,16 @@
     time-left icon.
   - The extra time is for bedtime and the daily PC time. App limits, the app schedule and
     homework mode still apply, and **Lock now** and breaks still lock the account.
+- **Or the child asks, and you answer from your phone.** The same box has an **Ask for more
+  time** button (mouse click only). You get an alert within about 10 seconds, and instead of being
+  signed out the account waits **5 minutes** for your answer, with the PC locked (back to the
+  sign-in screen, programs still open). Because the account stays signed in, the dashboard keeps
+  answering your phone: tap **Add 15 min** or **Add 30 min** and enter the remote PIN, and the
+  child signs in again and carries on. **Not now**, or no answer in 5 minutes, signs the account
+  out as before, and the box offers to ask again only 30 minutes later.
+  - **Add 15 / 30 / 60 min** for any PC time request now answers it straight away, after your
+    approval, instead of filling in the form to save. With time left today it is bonus time; at
+    bedtime or with the day's time used up (where bonus time did nothing) it is time signed in.
 - **Phone alerts open the dashboard on your home network.** The link in an alert used the PC's
   Windows name, which a phone on the home Wi-Fi usually cannot resolve. When **Dashboard address
   for links** is empty, alerts now use the PC's IP address on the home network (for example
@@ -34,6 +44,9 @@
 - **The PIN box needs the remote PIN.** If you have not set one, open an Administrator prompt on
   the child PC and run `GameHost.exe --set-remote-pin` in the install folder. Without a PIN
   nothing changes: the account is signed out at once.
+- **Answering from your phone needs the remote dashboard** (`EnableRemoteDashboard` in
+  `appsettings.json`, as for the links in alerts) and a phone that reaches it: at home on the
+  Wi-Fi, or through a VPN.
 - **Type the PIN only in that box, and only when you are at the PC.** It is typed in the child's
   own session, so a program the child runs there could record it, and a fake box could ask for
   it. If you get an alert for a time you did not use the PIN, set a new one.
@@ -44,6 +57,7 @@
 - The programs and the installer are not code-signed, so Windows may show "Windows protected
   your PC" when Setup is run. Choose **More info > Run anyway**.
 - Not yet verified on a real install: the PIN box appearing at bedtime and letting the account
-  stay. The automated tests cover the box (layout in five languages, keyboard, short PINs,
-  answers), the message it sends to the service, the stored time and its count, the address
-  chosen for links, and the 60-second default.
+  stay, and the locked wait after asking, with the answer from a phone. The automated tests cover
+  the box (layout in five languages, keyboard, short PINs, asking, answers), the messages it sends
+  to the service, the wait and when it locks, the stored time and its count, the request and its
+  alert, the PC Time page, the address chosen for links, and the 60-second default.

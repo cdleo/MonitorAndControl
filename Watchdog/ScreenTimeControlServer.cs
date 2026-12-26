@@ -117,7 +117,7 @@ internal sealed class ScreenTimeControlServer : IDisposable
                         request.DailyMinutes, request.BonusMinutes, request.Enabled, request.WeekendMinutes,
                         request.BedtimeStart, request.BedtimeEnd, request.WeekendBedtimeStart, request.LockMinutes,
                         request.Operation, request.LimitsMinutes, request.TimeZoneId, request.ProgramName,
-                        request.BreakAfterMinutes, request.BreakMinutes), now);
+                        request.BreakAfterMinutes, request.BreakMinutes, request.RequestId, request.PassMinutes), now);
                     return ScreenTimeReply.Success(new { ticketId = ticket, canApproveDirectly = elevated });
                 }
                 catch (InvalidOperationException ex) { return ScreenTimeReply.Failure(ex.Message); }
@@ -130,7 +130,8 @@ internal sealed class ScreenTimeControlServer : IDisposable
                     BedtimeStart = change.BedtimeStart, BedtimeEnd = change.BedtimeEnd, WeekendBedtimeStart = change.WeekendBedtimeStart,
                     LockMinutes = change.LockMinutes, Operation = change.Operation, LimitsMinutes = change.LimitsMinutes,
                     TimeZoneId = change.TimeZoneId, ProgramName = change.ProgramName,
-                    BreakAfterMinutes = change.BreakAfterMinutes, BreakMinutes = change.BreakMinutes
+                    BreakAfterMinutes = change.BreakAfterMinutes, BreakMinutes = change.BreakMinutes,
+                    RequestId = change.RequestId, PassMinutes = change.PassMinutes
                 });
                 _approvals.Complete(request.TicketId, saved);
                 if (saved.Ok)
@@ -150,15 +151,18 @@ internal sealed class ScreenTimeControlServer : IDisposable
                 }
                 return remote;
             case "signin-pin":
-                // The PIN typed in the box the service opened before signing an account out. The service accepts it
-                // only from that very process, for the account it was opened for, while it is open; the PIN is checked
-                // with the same lockout as remote-save.
+            case "signin-ask":
+                // The PIN typed in the box the service opened before signing an account out, or "Ask for more time"
+                // pressed in it. The service accepts these only from that very process, for the account it was opened
+                // for, while it is open; the PIN is checked with the same lockout as remote-save.
                 request.UserSid = callerSid;
                 var unlocked = _handle(request);
                 if (unlocked.Ok)
                 {
                     _snapshot = null;
-                    _log($"An account was let in with the PIN typed on the PC ({callerSid}).");
+                    _log(request.Command == "signin-pin"
+                        ? $"An account was let in with the PIN typed on the PC ({callerSid})."
+                        : $"An account asked for more time from the sign-out box ({callerSid}).");
                 }
                 return unlocked;
             case "homework-start":

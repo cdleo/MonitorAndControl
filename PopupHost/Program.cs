@@ -13,7 +13,8 @@ static class Program
 
         try
         {
-            // Opened by the GameHost service just before it signs the account out (bedtime, PC time used up).
+            // Opened by the GameHost service just before it signs the account out (bedtime, PC time used up):
+            // the parent's PIN, and "Ask for more time" for the child.
             if (args.Length == 2 && args[0] == "--signin-pin")
                 return RunSignInPin(args[1]);
 
@@ -68,7 +69,9 @@ static class Program
     private static int RunSignInPin(string encoded)
     {
         var texts = ReadSignInPinTexts(encoded, out var unavailableText);
-        using var form = new SignInPinForm(texts, (pin, minutes) => PinClient.SendAsync(pin, minutes, unavailableText));
+        using var form = new SignInPinForm(texts,
+            (pin, minutes) => PinClient.SendAsync(pin, minutes, unavailableText),
+            () => PinClient.AskAsync(texts.AskFailedText.Length > 0 ? texts.AskFailedText : unavailableText));
         Application.Run(form);
         return 0;
     }
@@ -87,6 +90,7 @@ static class Program
             Text("title"), Text("heading"), Text("message"), Text("pinLabel"), Text("timeLabel"), Text("allowText"),
             Text("countdownTemplate"), Text("tooShortText"), Text("checkingText"),
             root.GetProperty("seconds").GetInt32(), root.GetProperty("minLength").GetInt32(), choices,
-            root.GetProperty("defaultMinutes").GetInt32());
+            root.GetProperty("defaultMinutes").GetInt32(),
+            Text("askPrompt"), Text("askText"), Text("askNote"), Text("askSendingText"), Text("askCountdownTemplate"), Text("askFailedText"));
     }
 }

@@ -111,35 +111,47 @@ function screenRenderSelection(populate) {
   }
 }
 
-// A child's "ask for more time" requests. Approving fills in the extra minutes; the parent still
-// presses Save and authorizes it (UAC on the PC, PIN from another device) like any other change.
+// "Add 15 min" for a child's request, from the list below or from a phone alert. The service decides how: bonus
+// time while the child has time left today, or, at bedtime or with the day's time used up (when the child may be
+// waiting, locked, for this answer), that long signed in. It is approved like any other change (UAC on the PC,
+// the PIN from another device).
+function screenAskGrant(request, minutes) {
+  const account = request && screenData?.accounts.find(a => a.sid === request.userSid && a.eligible);
+  if (!account) {
+    screenElement('message').textContent = t('This request was already answered.');
+    return;
+  }
+  screenElement('account').value = account.sid;
+  screenRenderSelection(true);
+  screenPending = { userSid: account.sid, dailyMinutes: 180, enabled: false, bonusMinutes: 0,
+    operation: 'grant-request', requestId: request.id, passMinutes: minutes };
+  screenOpenAuth(t('Add {n} minutes of PC time for {name} today.', { n: minutes, name: account.name }));
+}
+
+// A child's "ask for more time" requests.
 function screenRenderRequests() {
   const box = screenElement('requests');
   const requests = screenData?.requests || [];
   box.replaceChildren();
   box.classList.toggle('hidden', !requests.length);
+  const blocked = !!screenData?.error || !!screenRemoteBlock();
   requests.forEach(request => {
     const row = document.createElement('div');
     row.className = 'screen-request';
     const label = document.createElement('span');
-    label.textContent = t('{name} asked for more PC time.', { name: request.name }) + ' ';
+    const answerBy = request.answerByUtc ? new Date(request.answerByUtc) : null;
+    label.textContent = (answerBy && answerBy > new Date()
+      ? t('{name} asked for more PC time and is waiting until {time}.', { name: request.name, time: answerBy.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) })
+      : t('{name} asked for more PC time.', { name: request.name })) + ' ';
     row.appendChild(label);
     [15, 30, 60].forEach(minutes => {
       const button = document.createElement('button');
       button.type = 'button';
       button.className = 'btn-secondary';
       button.textContent = t('Add {n} min', { n: minutes });
-      button.title = t('Fills in {n} extra minutes for today. Press Save settings to apply them.', { n: minutes });
-      button.addEventListener('click', () => {
-        const select = screenElement('account');
-        select.value = request.userSid;
-        screenRenderSelection(true);
-        const current = Number(screenElement('bonus').value) || 0;
-        screenElement('bonus').value = current + minutes;
-        screenElement('enabled').checked = true;
-        screenDirty = true;
-        screenElement('save').focus();
-      });
+      button.title = t('Give {n} more minutes now. Needs your approval.', { n: minutes });
+      button.disabled = blocked;
+      button.addEventListener('click', () => screenAskGrant(request, minutes));
       row.appendChild(button);
     });
     const decline = document.createElement('button');
@@ -167,35 +179,16 @@ function screenRenderRequests() {
   });
 }
 
-// Opened from "Add 15 min" in a phone alert: fill in the extra time and ask for approval straight away.
+// Opened from "Add 15 min" in a phone alert: ask for approval straight away.
 function screenApplyPendingGrant() {
   const grant = screenPendingGrant;
   if (!grant || !screenData) return;
   screenPendingGrant = null;
   history.replaceState(null, '', location.pathname + '#screen-time');
   const request = (screenData.requests || []).find(r => r.id === grant.request);
-  const account = request && screenData.accounts.find(a => a.sid === request.userSid && a.eligible);
-  if (!account) {
-    screenElement('message').textContent = t('This request was already answered.');
-    return;
-  }
-  const minutes = Math.min(Math.max(grant.minutes, 1), 240);
-  screenElement('account').value = account.sid;
-  screenRenderSelection(true);
-  const profile = screenSelectedProfile();
-  screenPending = {
-    userSid: account.sid,
-    dailyMinutes: profile?.dailyMinutes ?? 180,
-    weekendMinutes: profile?.weekendMinutes ?? 0,
-    bedtimeStart: profile?.bedtimeStart || '',
-    bedtimeEnd: profile?.bedtimeEnd || '',
-    weekendBedtimeStart: profile?.weekendBedtimeStart || '',
-    bonusMinutes: (profile?.bonusMinutes ?? 0) + minutes,
-    breakAfterMinutes: profile?.breakAfterMinutes ?? 0,
-    breakMinutes: profile?.breakMinutes ?? 0,
-    enabled: true
-  };
-  screenOpenAuth(t('Add {n} minutes of PC time for {name} today.', { n: minutes, name: account.name }));
+  const remoteBlock = screenRemoteBlock();
+  if (request && remoteBlock) { screenElement('message').textContent = remoteBlock; return; }
+  screenAskGrant(request, [15, 30, 60, 120].includes(grant.minutes) ? grant.minutes : 15);
 }
 
 // "New programs need my OK": the list is kept by the service. Allowing a program and turning the check off

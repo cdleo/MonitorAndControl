@@ -42,6 +42,15 @@ public static class ChildText
     public const string PinAllowed = "PinAllowed";
     public const string PinPassEndsSoon = "PinPassEndsSoon";
     public const string PinPassUntilLine = "PinPassUntilLine";
+    // "Ask for more time" in that box (SignInAsks)
+    public const string AskPrompt = "AskPrompt";
+    public const string AskButton = "AskButton";
+    public const string AskSending = "AskSending";
+    public const string AskWaiting = "AskWaiting";
+    public const string AskCountdown = "AskCountdown";
+    public const string AskAgainAt = "AskAgainAt";
+    public const string AskFailed = "AskFailed";
+    public const string AskGranted = "AskGranted";
 
     // New programs and websites (shown by DeviceMon)
     public const string ProgramNotAllowed = "ProgramNotAllowed";
@@ -280,6 +289,49 @@ public static class ChildText
             "Zusätzliche Zeit von deinen Eltern bis {0} Uhr.",
             "Temps supplémentaire accordé par vos parents jusqu'à {0}.",
             "Дополнительное время от родителей до {0}."),
+        [AskPrompt] = T(
+            "Your parent can give you more time from their phone.",
+            "Tus padres pueden darte más tiempo desde su teléfono.",
+            "Deine Eltern können dir vom Handy aus mehr Zeit geben.",
+            "Vos parents peuvent vous donner plus de temps depuis leur téléphone.",
+            "Родители могут дать вам больше времени со своего телефона."),
+        [AskButton] = T("Ask for more time", "Pedir más tiempo", "Um mehr Zeit bitten", "Demander plus de temps", "Попросить ещё времени"),
+        [AskSending] = T(
+            "Asking your parent...",
+            "Preguntando a tus padres...",
+            "Deine Eltern werden gefragt...",
+            "Envoi de la demande à vos parents...",
+            "Отправляем просьбу родителям..."),
+        [AskWaiting] = T(
+            "Your parent has been asked. The PC locks in a few seconds: sign in again to see if they gave you more time. Without an answer by {0}, you will be signed out.",
+            "Ya se les preguntó a tus padres. La PC se bloqueará en unos segundos: vuelve a iniciar sesión para ver si te dieron más tiempo. Si no responden antes de las {0}, se cerrará tu sesión.",
+            "Deine Eltern wurden gefragt. Der PC wird in wenigen Sekunden gesperrt: Melde dich wieder an, um zu sehen, ob sie dir mehr Zeit gegeben haben. Ohne Antwort bis {0} Uhr wirst du abgemeldet.",
+            "Vos parents ont été prévenus. Le PC se verrouille dans quelques secondes : reconnectez-vous pour voir s'ils vous ont donné plus de temps. Sans réponse avant {0}, votre session sera fermée.",
+            "Родители получили вашу просьбу. Через несколько секунд компьютер заблокируется: войдите снова, чтобы узнать, дали ли они больше времени. Если ответа не будет до {0}, сеанс будет завершен."),
+        [AskCountdown] = T(
+            "Waiting for the answer: {0}",
+            "Esperando la respuesta: {0}",
+            "Warten auf die Antwort: {0}",
+            "En attente de la réponse : {0}",
+            "Ожидание ответа: {0}"),
+        [AskAgainAt] = T(
+            "You can ask your parent for more time again at {0}.",
+            "Podrás volver a pedirles más tiempo a tus padres a las {0}.",
+            "Du kannst deine Eltern ab {0} Uhr wieder um mehr Zeit bitten.",
+            "Vous pourrez redemander plus de temps à vos parents à {0}.",
+            "Снова попросить родителей о дополнительном времени можно будет в {0}."),
+        [AskFailed] = T(
+            "Your parent could not be asked right now.",
+            "Ahora no se les pudo preguntar a tus padres.",
+            "Deine Eltern konnten gerade nicht gefragt werden.",
+            "Impossible de prévenir vos parents pour le moment.",
+            "Сейчас не удалось отправить просьбу родителям."),
+        [AskGranted] = T(
+            "Your parent gave you more time: you can use the PC until {0}.",
+            "Tus padres te dieron más tiempo: puedes usar la PC hasta las {0}.",
+            "Deine Eltern haben dir mehr Zeit gegeben: Du kannst den PC bis {0} Uhr benutzen.",
+            "Vos parents vous ont donné plus de temps : vous pouvez utiliser le PC jusqu'à {0}.",
+            "Родители дали вам больше времени: компьютером можно пользоваться до {0}."),
 
         [ProgramNotAllowed] = T(
             "Your parent has not allowed {0} on this PC.",
