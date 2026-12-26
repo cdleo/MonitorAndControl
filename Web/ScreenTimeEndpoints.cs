@@ -193,6 +193,11 @@ public static class ScreenTimeEndpoints
                         Raise($"The PC Time rules were switched to the PC's current time zone remotely from {source}.", true);
                         return Results.Json(reply.Data);
                     }
+                    if (request.Operation == "grant-request")
+                    {
+                        Raise($"{request.PassMinutes} more minutes of PC time were given remotely from {source} (account ...{sid[^Math.Min(4, sid.Length)..]}), answering the child's request.", false);
+                        return Results.Json(reply.Data);
+                    }
                     if (request.Operation == "limits-clear")
                     {
                         Raise($"The protection of the app limits was removed remotely from {source}.", true);

@@ -16,12 +16,15 @@ public sealed class ParentReportService : IDisposable
     private DateTime _lastUtc;
     private int _checking;
     private int _guarding;
-    private readonly Dictionary<string, DateTime> _requestAttempts = new();
+    // Used from the minute timer and from the faster check for PC time requests (see Start).
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<string, DateTime> _requestAttempts = new();
     // One "Not now" link per request, reused when a failed alert is sent again.
-    private readonly Dictionary<string, string> _declineTokens = new();
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<string, string> _declineTokens = new();
+    private int _checkingTimeRequests;
     private string? _heartbeatSent;
     private DateTime _heartbeatSentAt;
     private readonly System.Threading.Timer _guardTimer;
+    private readonly System.Threading.Timer _timeRequestTimer;
 
     public ParentReportService(UsageDatabase db, EmailService email, NotificationService notifications, string configPath)
     {
@@ -33,12 +36,21 @@ public sealed class ParentReportService : IDisposable
         _lastUtc = DateTime.UtcNow;
         _timer = new System.Threading.Timer(Check, null, Timeout.Infinite, Timeout.Infinite);
         _guardTimer = new System.Threading.Timer(GuardCheck, null, Timeout.Infinite, Timeout.Infinite);
+        _timeRequestTimer = new System.Threading.Timer(TimeRequestCheck, null, Timeout.Infinite, Timeout.Infinite);
     }
 
     public void Start()
     {
         _timer.Change(TimeSpan.FromSeconds(30), TimeSpan.FromMinutes(1));
         _guardTimer.Change(TimeSpan.FromSeconds(20), TimeSpan.FromSeconds(10));
+        // A child asking from the box at the end of their time waits only a few minutes for the answer.
+        _timeRequestTimer.Change(TimeSpan.FromSeconds(15), TimeSpan.FromSeconds(10));
+    }
+
+    private async void TimeRequestCheck(object? state)
+    {
+        try { await CheckTimeRequestsAsync(); }
+        catch (Exception ex) { Logger.Instance.Error($"Time request check failed: {ex.Message}"); }
     }
 
     // When the parent sealed the limits (service-held copy), the database must match it. This also
@@ -125,6 +137,44 @@ public sealed class ParentReportService : IDisposable
         catch (Exception ex) { Logger.Instance.Error($"Remote PIN lockout check failed: {ex.Message}"); }
     }
 
+    // The service counts every time the PIN typed in the box on the child PC (at bedtime, or when PC time was used up)
+    // let an account stay signed in. The parent hears about each one, also with tamper alerts off: if the child has
+    // learned the PIN, this is how the parent finds out.
+    private async Task CheckSignInUnlocksAsync()
+    {
+        try
+        {
+            var path = ScreenTime.ScreenTimeFiles.StatusPath;
+            if (!File.Exists(path)) return;
+            using var doc = System.Text.Json.JsonDocument.Parse(File.ReadAllText(path));
+            if (!doc.RootElement.TryGetProperty("remote", out var remote) ||
+                !remote.TryGetProperty("signInUnlocks", out var unlocks) || unlocks.ValueKind != System.Text.Json.JsonValueKind.Number
+                || !unlocks.TryGetInt32(out var current)) return;
+
+            // The count started at 0 with this feature, so there is nothing older to keep quiet about.
+            var seen = int.TryParse(await _db.GetSettingAsync("SignInUnlocksSeen", ""), out var value) ? value : 0;
+            // A count that went down (the service's file was replaced): start counting again from there.
+            if (current < seen) { await _db.SetSettingAsync("SignInUnlocksSeen", current.ToString()); return; }
+            if (current == seen) return;
+
+            var message = "The PC Time PIN was typed on the child PC to let an account stay signed in.";
+            if (remote.TryGetProperty("lastSignInUnlock", out var last) && last.ValueKind == System.Text.Json.JsonValueKind.Object
+                && last.TryGetProperty("untilUtc", out var until) && until.ValueKind == System.Text.Json.JsonValueKind.String
+                && until.TryGetDateTimeOffset(out var untilUtc))
+            {
+                var name = last.TryGetProperty("name", out var n) && n.ValueKind == System.Text.Json.JsonValueKind.String ? n.GetString() : null;
+                var minutes = last.TryGetProperty("minutes", out var m) && m.ValueKind == System.Text.Json.JsonValueKind.Number && m.TryGetInt32(out var mins) ? mins : 0;
+                message = $"{(string.IsNullOrWhiteSpace(name) ? "An account" : name)} can use the PC until {ScreenTime.ParentClock.ToRuleTime(untilUtc):HH:mm} " +
+                          $"({minutes} min): the PC Time PIN was typed on the child PC" +
+                          (current - seen > 1 ? $" ({current - seen} times since the last alert)." : ".") +
+                          " If that was not you, change the PIN (GameHost.exe --set-remote-pin as administrator).";
+            }
+            if (await SendTamperAlertAsync("pc_time_pin_unlock", message, ignoreSwitch: true, label: "Notice"))
+                await _db.SetSettingAsync("SignInUnlocksSeen", current.ToString());
+        }
+        catch (Exception ex) { Logger.Instance.Error($"PIN sign-in check failed: {ex.Message}"); }
+    }
+
     /// <summary>Tells the parent about newly installed programs (sent even when tamper alerts are off).</summary>
     public Task<bool> ReportNewAppsAsync(string message) => SendTamperAlertAsync("new_app", message, ignoreSwitch: true, label: "Notice");
 
@@ -169,7 +219,7 @@ public sealed class ParentReportService : IDisposable
         await CheckScheduledSummaryAsync(ScreenTime.ParentClock.Now);
         await CheckTamperConditionsAsync();
         await CheckRemotePinLockoutsAsync();
-        await CheckTimeRequestsAsync();
+        await CheckSignInUnlocksAsync();
         await CheckProgramRequestsAsync();
         await CheckSiteRequestsAsync();
         await CheckAppTimeRequestsAsync();
@@ -252,7 +302,7 @@ public sealed class ParentReportService : IDisposable
                 };
                 if (!await SendTamperAlertAsync("program_request", message, ignoreSwitch: true, label: "Request", buttons: buttons)) continue;
                 seen.Add(entry.Id);
-                _declineTokens.Remove(entry.Id);
+                _declineTokens.TryRemove(entry.Id, out _);
                 await _db.SetSettingAsync("ProgramRequestsSeen", string.Join(';', seen));
             }
         }
@@ -286,7 +336,7 @@ public sealed class ParentReportService : IDisposable
                     new("Not now", DeclineToken: decline)
                 };
                 if (await SendTamperAlertAsync("site_request", message, ignoreSwitch: true, label: "Request", buttons: buttons))
-                    _declineTokens.Remove(request.Id);
+                    _declineTokens.TryRemove(request.Id, out _);
                 else
                     await _db.ClaimSiteRequestAlertAsync(request.Id, claim: false); // try again later
             }
@@ -326,7 +376,7 @@ public sealed class ParentReportService : IDisposable
                     new("Not now", DeclineToken: decline)
                 };
                 if (await SendTamperAlertAsync("app_time_request", message, ignoreSwitch: true, label: "Request", buttons: buttons))
-                    _declineTokens.Remove(request.Id);
+                    _declineTokens.TryRemove(request.Id, out _);
                 else
                     await _db.ClaimAppTimeRequestAlertAsync(request.Id, claim: false); // try again later
             }
@@ -334,23 +384,28 @@ public sealed class ParentReportService : IDisposable
         catch (Exception ex) { Logger.Instance.Error($"App time request check failed: {ex.Message}"); }
     }
 
-    // The SYSTEM service records a request when the child answers Yes to "ask for more time".
-    // Each one is announced once; approving it happens in the dashboard's PC Time page.
+    // The SYSTEM service records a request when the child answers Yes to "ask for more time" (5 minutes before the
+    // end), or presses Ask for more time in the box at the end. Each one is announced once; approving it happens in
+    // the dashboard's PC Time page, which the alert's buttons open. Checked every 10 seconds: at the end of their
+    // time the child waits, locked, only a few minutes for the answer.
     private async Task CheckTimeRequestsAsync()
     {
+        if (Interlocked.Exchange(ref _checkingTimeRequests, 1) != 0) return;
         try
         {
             if ((await _db.GetSettingAsync("TimeRequestAlertsEnabled", "true")) != "true") return;
-            var pending = ScreenTime.TimeRequestStore.Pending(DateTimeOffset.UtcNow);
+            var now = DateTimeOffset.UtcNow;
+            var pending = ScreenTime.TimeRequestStore.Pending(now);
             if (pending.Count == 0) return;
             var seen = (await _db.GetSettingAsync("TimeRequestsSeen", "")).Split(';', StringSplitOptions.RemoveEmptyEntries).ToList();
             foreach (var request in pending.Where(r => !seen.Contains(r.Id)))
             {
+                // Too late to answer: the account has been signed out (the service closes the request).
+                if (request.AnswerByUtc is { } answerBy && answerBy <= now) continue;
                 // Without email or a webhook the alert cannot be delivered; try again only now and then.
                 if (_requestAttempts.TryGetValue(request.Id, out var last) && DateTime.UtcNow - last < TimeSpan.FromMinutes(15)) continue;
                 _requestAttempts[request.Id] = DateTime.UtcNow;
-                var message = $"{request.Name} asked for more PC time on {Environment.MachineName}. " +
-                              "To approve, open the dashboard, go to PC Time and choose Add 15/30/60 min. To decline, choose Not now.";
+                var message = TimeRequestMessage(request, Environment.MachineName);
                 // Phone alerts get buttons: Add opens PC Time ready to save (the remote PIN is still asked),
                 // Not now answers at once through a single-use link.
                 if (!_declineTokens.TryGetValue(request.Id, out var decline))
@@ -366,11 +421,23 @@ public sealed class ParentReportService : IDisposable
                 };
                 if (!await SendTamperAlertAsync("pc_time_request", message, ignoreSwitch: true, label: "Request", buttons: buttons)) continue;
                 seen.Add(request.Id);
-                _declineTokens.Remove(request.Id);
+                _declineTokens.TryRemove(request.Id, out _);
                 await _db.SetSettingAsync("TimeRequestsSeen", string.Join(';', seen.TakeLast(50)));
             }
         }
         catch (Exception ex) { Logger.Instance.Error($"Time request check failed: {ex.Message}"); }
+        finally { Volatile.Write(ref _checkingTimeRequests, 0); }
+    }
+
+    /// <summary>The alert for a child's request for more PC time.</summary>
+    public static string TimeRequestMessage(ScreenTime.TimeRequest request, string machine)
+    {
+        if (request.AnswerByUtc is { } answerBy)
+            return $"{request.Name} asked for more PC time on {machine}: {(request.Bedtime ? "it is bedtime" : "the PC time for today is used up")}. " +
+                   $"The PC is locked until you answer. Without an answer by {ScreenTime.ParentClock.ToRuleTime(answerBy):HH:mm}, {request.Name} is signed out. " +
+                   "To approve, choose Add 15 min or Add 30 min (you are asked for the remote PIN). To decline, choose Not now.";
+        return $"{request.Name} asked for more PC time on {machine}. " +
+               "To approve, open the dashboard, go to PC Time and choose Add 15/30/60 min. To decline, choose Not now.";
     }
 
     private async Task CheckScheduledSummaryAsync(DateTime now)
@@ -541,7 +608,7 @@ public sealed class ParentReportService : IDisposable
         ? $"{(int)value.TotalHours}h {value.Minutes}m"
         : "0m";
 
-    public void Dispose() { _timer.Dispose(); _guardTimer.Dispose(); }
+    public void Dispose() { _timer.Dispose(); _guardTimer.Dispose(); _timeRequestTimer.Dispose(); }
 }
 
 /// <summary>Spots a child closing DeviceMon again and again, from the watchdog's restart log.</summary>

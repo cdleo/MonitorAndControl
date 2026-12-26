@@ -135,4 +135,20 @@ internal static class ScreenTimeWindows
         if (!WTSLogoffSession(IntPtr.Zero, session, false))
             throw new Win32Exception(Marshal.GetLastWin32Error());
     }
+    /// <summary>
+    /// Signs the account out of its session also while that session is locked (disconnected), which
+    /// <see cref="Sessions"/> leaves out. Does nothing when someone else is signed in there now.
+    /// </summary>
+    internal static void LogoffSignedIn(int session, string expectedSid)
+    {
+        if (session <= 0 || !WTSQueryUserToken((uint)session, out var token)) return;
+        try
+        {
+            using var identity = new WindowsIdentity(token);
+            if (identity.User?.Value != expectedSid) return;
+        }
+        finally { CloseHandle(token); }
+        if (!WTSLogoffSession(IntPtr.Zero, session, false))
+            throw new Win32Exception(Marshal.GetLastWin32Error());
+    }
 }

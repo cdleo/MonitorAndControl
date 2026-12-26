@@ -108,7 +108,21 @@ var tests = new (string Name, Func<Task> Run)[]
     ("More time can be asked for an app limited for one account", AppTimeRequestTests.MoreTimeCanBeAskedForAnAccountLimit),
     ("Every message to the child is translated, with the same values", AppTimeRequestTests.ChildMessagesAreTranslated),
     ("The dashboard texts for app time requests are translated", AppTimeRequestTests.DashboardTextsForRequestsAreTranslated),
-    ("The popup's ask button fits, ignores the keyboard and reports the press", AppTimeRequestTests.WarningPopupAskButtonFitsAndAnswers)
+    ("The popup's ask button fits, ignores the keyboard and reports the press", AppTimeRequestTests.WarningPopupAskButtonFitsAndAnswers),
+    ("A pass given with the PIN lasts its time, survives a restart and is counted", SignInPinTests.PassesLastTheirTimeAndAreCounted),
+    ("The sign-in PIN box shows what the service sends, in every language", SignInPinTests.PromptArgumentsReachTheBox),
+    ("The sign-in PIN box fits, ignores the keyboard and does not send a short PIN", SignInPinTests.SignInPinBoxOnlyAMouseClickSends),
+    ("The sign-in PIN box reads the service's answer and the attempts left", SignInPinTests.PinBoxReadsTheServiceAnswer),
+    ("The time-left icon shows the time given with the PIN", SignInPinTests.TimeLeftShowsThePass),
+    ("Apps close 60 seconds after the limit warning, also after an upgrade", SignInPinTests.KillDelayDefaultIsSixtySeconds),
+    ("Phone alerts link to the PC's address on the home network", SignInPinTests.AlertLinksUseTheHomeNetworkAddress),
+    ("Asking for more time at the end waits 5 minutes, locked, for the parent", SignInAskTests.AskWaitsFiveMinutesLocked),
+    ("A request from the end-of-time box says until when it can be answered", SignInAskTests.WaitingRequestsCarryTheirDeadline),
+    ("Time given from the phone adds up and is not counted as the PIN on the PC", SignInAskTests.TimeFromThePhoneIsNotThePinAtThePc),
+    ("The end-of-time box offers to ask, or says when the child may ask again", SignInAskTests.AskTextsReachTheBox),
+    ("The end-of-time box asks only with a click and then shows the wait", SignInAskTests.SignInBoxAsksWithAClick),
+    ("Asking from the box reaches the service and reads the wait", SignInAskTests.AskMessagesReachTheService),
+    ("The PC Time page answers a request straight away, translated", SignInAskTests.DashboardAnswersTheRequest)
 };
 
 var failures = new List<string>();

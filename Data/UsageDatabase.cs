@@ -1509,10 +1509,27 @@ public class UsageDatabase : IDisposable
         finally { _lock.Release(); }
     }
 
+    /// <summary>Seconds between the "limit reached" warning and the app closing, unless the parent chose otherwise.</summary>
+    public const int DefaultKillDelaySeconds = 60;
+    // Up to 1.14 the default was 30 seconds, which was too short to save a game or finish a sentence.
+    private const int OldDefaultKillDelaySeconds = 30;
+
     public async Task<int> GetKillDelayAsync()
     {
-        var v = await GetSettingAsync("KillDelaySeconds", "30");
-        return int.TryParse(v, out var r) ? r : 30;
+        var v = await GetSettingAsync("KillDelaySeconds", DefaultKillDelaySeconds.ToString());
+        return int.TryParse(v, out var r) ? r : DefaultKillDelaySeconds;
+    }
+
+    /// <summary>
+    /// Once per PC: a database still on the old default of 30 seconds moves to the new default. A value the
+    /// parent chose (anything else) is kept, and so is 30 if they choose it again afterwards.
+    /// </summary>
+    public async Task MoveToNewKillDelayDefaultAsync()
+    {
+        if ((await GetSettingAsync("KillDelayDefaultApplied", "")) == DefaultKillDelaySeconds.ToString()) return;
+        if ((await GetSettingAsync("KillDelaySeconds", "")) == OldDefaultKillDelaySeconds.ToString())
+            await SetKillDelayAsync(DefaultKillDelaySeconds);
+        await SetSettingAsync("KillDelayDefaultApplied", DefaultKillDelaySeconds.ToString());
     }
 
     public async Task SetKillDelayAsync(int seconds)

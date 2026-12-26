@@ -542,7 +542,7 @@
   "{name} asked for more PC time.": "{name} попросил(а) больше времени за ПК.",
   "Add {n} min": "Добавить {n} мин",
   "Fills in {n} extra minutes for today. Press Save settings to apply them.": "Подставляет {n} дополнительных минут на сегодня. Нажмите «Сохранить настройки», чтобы применить.",
-  "The child asked for more PC time. Approve to fill in the extra minutes, then save.": "Ребёнок попросил больше времени за ПК. Одобрите, чтобы подставить дополнительные минуты, затем сохраните.",
+  "The child asked for more PC time. Add minutes to approve it, or choose Not now.": "Ребёнок попросил больше времени за ПК. Добавьте минуты, чтобы одобрить, или выберите «Не сейчас».",
   "Bedtime (sign out from)": "Отбой (выход из системы с)",
   "Wake-up time (sign in allowed from)": "Подъём (вход разрешён с)",
   "Weekend bedtime (Fri and Sat nights, optional)": "Отбой в выходные (ночи с пятницы и субботы, необязательно)",
@@ -682,7 +682,7 @@
   "Stop closing this app during homework mode.": "Больше не закрывать это приложение в режиме уроков.",
   "Enter the name of an app.": "Введите название приложения.",
   "Dashboard address for links (optional)": "Адрес панели для ссылок (необязательно)",
-  "The address your phone uses to reach this dashboard, for example http://192.168.1.20:5000. Alerts link to it. Leave empty to use this PC's name.": "Адрес, по которому ваш телефон открывает эту панель, например http://192.168.1.20:5000. Оповещения ссылаются на него. Оставьте пустым, чтобы использовать имя этого ПК.",
+  "The address your phone uses to reach this dashboard, for example http://192.168.1.20:5000. Alerts link to it. Leave empty to use this PC's address on the home network (shown in grey).": "Адрес, по которому ваш телефон открывает эту панель, например http://192.168.1.20:5000. Оповещения ссылаются на него. Оставьте пустым, чтобы использовать адрес этого ПК в домашней сети (показан серым).",
   "Alert me when a new program is installed": "Оповещать об установке новой программы",
   "Get an alert when a new program or game is installed on this PC.": "Получать оповещение, когда на этом ПК устанавливается новая программа или игра.",
   "Homework mode: for a set time the apps you listed on the Limits page are closed and only the websites you allow can be opened (marked Always allow, or with time left on a daily allowance). Ending it early needs your approval.": "Режим уроков: на заданное время закрываются приложения из списка на странице «Лимиты», и можно открывать только разрешённые вами сайты (отмеченные «Всегда разрешён» или с остатком дневного времени). Досрочное завершение требует вашего одобрения.",
@@ -813,5 +813,8 @@
   "Give {app} {n} more minutes today?": "Дать {app} еще {n} мин сегодня?",
   "Could not save the setting. Try again.": "Не удалось сохранить настройку. Повторите попытку.",
   "Bonus time can only be granted to apps with a limit.": "Бонусное время можно выдать только приложениям с лимитом.",
-  "Bonus time requires a valid app name and 1-240 minutes.": "Для бонусного времени нужно правильное название приложения и от 1 до 240 минут."
+  "Bonus time requires a valid app name and 1-240 minutes.": "Для бонусного времени нужно правильное название приложения и от 1 до 240 минут.",
+  "Allowed with the PIN on the PC until {time}.": "Разрешено PIN-кодом на ПК до {time}.",
+  "{name} asked for more PC time and is waiting until {time}.": "{name} попросил(а) больше времени за ПК и ждёт до {time}.",
+  "Give {n} more minutes now. Needs your approval.": "Дать ещё {n} мин сейчас. Требуется ваше подтверждение."
 }

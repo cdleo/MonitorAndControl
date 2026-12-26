@@ -7,9 +7,14 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <UseWindowsForms>true</UseWindowsForms>
-    <Version>1.14.0</Version>
-    <AssemblyVersion>1.14.0.0</AssemblyVersion>
-    <FileVersion>1.14.0.0</FileVersion>
+    <Version>1.16.0</Version>
+    <AssemblyVersion>1.16.0.0</AssemblyVersion>
+    <FileVersion>1.16.0.0</FileVersion>
   </PropertyGroup>
+
+  <ItemGroup>
+    <!-- The tests read the sign-in PIN box's arguments the way PopupHost does. -->
+    <InternalsVisibleTo Include="MonitorAndControl.Tests" />
+  </ItemGroup>
 
 </Project>

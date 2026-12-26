@@ -542,7 +542,7 @@
   "{name} asked for more PC time.": "{name} pidió más tiempo de PC.",
   "Add {n} min": "Añadir {n} min",
   "Fills in {n} extra minutes for today. Press Save settings to apply them.": "Rellena {n} minutos extra para hoy. Pulse Guardar ajustes para aplicarlos.",
-  "The child asked for more PC time. Approve to fill in the extra minutes, then save.": "El niño pidió más tiempo de PC. Apruebe para rellenar los minutos extra y luego guarde.",
+  "The child asked for more PC time. Add minutes to approve it, or choose Not now.": "El niño pidió más tiempo de PC. Añada minutos para aprobarlo o elija Ahora no.",
   "Bedtime (sign out from)": "Hora de dormir (cerrar sesión desde)",
   "Wake-up time (sign in allowed from)": "Hora de despertar (se puede iniciar sesión desde)",
   "Weekend bedtime (Fri and Sat nights, optional)": "Hora de dormir en fin de semana (noches de viernes y sábado, opcional)",
@@ -682,7 +682,7 @@
   "Stop closing this app during homework mode.": "Dejar de cerrar esta app durante el modo deberes.",
   "Enter the name of an app.": "Introduzca el nombre de una app.",
   "Dashboard address for links (optional)": "Dirección del panel para los enlaces (opcional)",
-  "The address your phone uses to reach this dashboard, for example http://192.168.1.20:5000. Alerts link to it. Leave empty to use this PC's name.": "La dirección con la que su móvil llega a este panel, por ejemplo http://192.168.1.20:5000. Las alertas enlazan a ella. Déjela vacía para usar el nombre de este PC.",
+  "The address your phone uses to reach this dashboard, for example http://192.168.1.20:5000. Alerts link to it. Leave empty to use this PC's address on the home network (shown in grey).": "La dirección con la que su móvil llega a este panel, por ejemplo http://192.168.1.20:5000. Las alertas enlazan a ella. Déjela vacía para usar la dirección de este PC en la red de casa (se muestra en gris).",
   "Alert me when a new program is installed": "Avisarme cuando se instale un programa nuevo",
   "Get an alert when a new program or game is installed on this PC.": "Recibir una alerta cuando se instale un programa o juego nuevo en este PC.",
   "Homework mode: for a set time the apps you listed on the Limits page are closed and only the websites you allow can be opened (marked Always allow, or with time left on a daily allowance). Ending it early needs your approval.": "Modo deberes: durante un tiempo fijado se cierran las apps que indicó en la página Límites y solo se pueden abrir los sitios que usted permite (marcados como Siempre permitido o con tiempo restante de una asignación diaria). Terminarlo antes requiere su aprobación.",
@@ -813,5 +813,8 @@
   "Give {app} {n} more minutes today?": "¿Dar a {app} {n} minutos más hoy?",
   "Could not save the setting. Try again.": "No se pudo guardar el ajuste. Inténtalo de nuevo.",
   "Bonus time can only be granted to apps with a limit.": "Solo se puede dar tiempo extra a aplicaciones con límite.",
-  "Bonus time requires a valid app name and 1-240 minutes.": "El tiempo extra necesita un nombre de aplicación válido y de 1 a 240 minutos."
+  "Bonus time requires a valid app name and 1-240 minutes.": "El tiempo extra necesita un nombre de aplicación válido y de 1 a 240 minutos.",
+  "Allowed with the PIN on the PC until {time}.": "Permitido con el PIN en la PC hasta las {time}.",
+  "{name} asked for more PC time and is waiting until {time}.": "{name} pidió más tiempo de PC y espera hasta las {time}.",
+  "Give {n} more minutes now. Needs your approval.": "Dar {n} minutos más ahora. Requiere su aprobación."
 }

@@ -11,7 +11,7 @@ public class AppConfig
     public int DashboardPort { get; set; } = 5000;
     public bool EnableRemoteDashboard { get; set; } = false;
     public string DashboardBindAddress { get; set; } = "127.0.0.1";
-    public int KillDelaySeconds { get; set; } = 30;
+    public int KillDelaySeconds { get; set; } = Data.UsageDatabase.DefaultKillDelaySeconds;
     public bool ShowWarningOnChildPc { get; set; } = true;
     public int PollIntervalMs { get; set; } = 1000;
     public int FlushIntervalSec { get; set; } = 30;

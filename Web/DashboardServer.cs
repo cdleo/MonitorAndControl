@@ -1473,6 +1473,8 @@ public class DashboardServer
             telegramChatId = await db.GetSettingAsync("PushTelegramChatId", ""),
             telegramTokenSet = !string.IsNullOrEmpty(await db.GetSettingAsync("PushTelegramToken", "")),
             dashboardUrl = await db.GetSettingAsync("PublicDashboardUrl", ""),
+            // What alerts link to when the address above is left empty (null: the dashboard is only reachable on this PC).
+            automaticDashboardUrl = PushSender.AutomaticBase(Program.GetConfig()),
             newAppAlerts = await db.GetSettingAsync("NewAppAlertsEnabled", "true") == "true",
             heartbeatUrl = await db.GetSettingAsync("HeartbeatUrl", ""),
             heartbeat = ReadHeartbeatStatus()
