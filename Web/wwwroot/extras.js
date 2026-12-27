@@ -44,26 +44,32 @@ function errorText(error) {
   try { return JSON.parse(error.message).error || error.message; } catch { return error.message; }
 }
 
+// Saves the phone notification fields, including the dashboard address for links. Also called by Save Settings,
+// which says it saves everything on the page.
+async function savePushSettings() {
+  await api('/api/settings/push', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      provider: pushEl('provider').value,
+      ntfyServer: pushEl('ntfy-server').value,
+      ntfyTopic: pushEl('ntfy-topic').value,
+      telegramToken: pushEl('telegram-token').value,
+      telegramChatId: pushEl('telegram-chat').value,
+      dashboardUrl: pushEl('dashboard-url').value,
+      newAppAlerts: pushEl('new-apps').checked,
+      heartbeatUrl: pushEl('heartbeat-url').value.trim()
+    })
+  });
+  await loadPushSettings();
+}
+
 pushEl('provider')?.addEventListener('change', pushProviderChanged);
 pushEl('save')?.addEventListener('click', async () => {
   pushMessage('');
   try {
-    await api('/api/settings/push', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        provider: pushEl('provider').value,
-        ntfyServer: pushEl('ntfy-server').value,
-        ntfyTopic: pushEl('ntfy-topic').value,
-        telegramToken: pushEl('telegram-token').value,
-        telegramChatId: pushEl('telegram-chat').value,
-        dashboardUrl: pushEl('dashboard-url').value,
-        newAppAlerts: pushEl('new-apps').checked,
-        heartbeatUrl: pushEl('heartbeat-url').value.trim()
-      })
-    });
+    await savePushSettings();
     pushMessage(t('Saved.'));
-    await loadPushSettings();
   } catch (error) { pushMessage(errorText(error), true); }
 });
 pushEl('test')?.addEventListener('click', async () => {

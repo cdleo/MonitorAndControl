@@ -233,6 +233,7 @@
   "Rotating...": "Rotando...",
   "Token rotated": "Token rotado",
   "Settings saved.": "Ajustes guardados.",
+  "Settings saved, but not the phone notifications: {error}": "Ajustes guardados, pero no las notificaciones del móvil: {error}",
   "Sending...": "Enviando...",
   "Test sent. Check your webhook endpoint.": "Prueba enviada. Revisa tu endpoint de webhook.",
   "Test sent. Check your inbox.": "Prueba enviada. Revisa tu bandeja de entrada.",

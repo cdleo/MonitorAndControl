@@ -476,17 +476,17 @@
           <label title="Your chat ID. Send a message to your bot, then ask @userinfobot or open the bot's getUpdates page to find it.">Chat ID</label>
           <input type="text" id="push-telegram-chat" title="Your chat ID. Send a message to your bot, then ask @userinfobot or open the bot's getUpdates page to find it." placeholder="123456789" autocomplete="off" style="width:350px">
         </div>
-        <div class="settings-row">
-          <button id="push-save" type="button" title="Save the phone notification settings." class="btn-secondary">Save phone notifications</button>
-          <button id="push-test" type="button" title="Send a test notification to your phone." class="btn-secondary">Send test</button>
-          <span id="push-result" style="font-size:13px"></span>
-        </div>
         <label title="The address your phone uses to reach this dashboard, for example http://192.168.1.20:5000. Alerts link to it. Leave empty to use this PC's address on the home network (shown in grey).">Dashboard address for links (optional)</label>
         <input type="url" id="push-dashboard-url" title="The address your phone uses to reach this dashboard, for example http://192.168.1.20:5000. Alerts link to it. Leave empty to use this PC's address on the home network (shown in grey)." placeholder="http://192.168.1.20:5000" style="width:350px">
         <label title="Get an alert when a new program or game is installed on this PC." class="inline-check"><input type="checkbox" id="push-new-apps"> Alert me when a new program is installed</label>
         <label title="The GameHost service calls this address every 5 minutes. A free check at healthchecks.io alerts you when the calls stop: the PC is switched off, offline, or the service was stopped.">"PC went quiet" check-in address (optional)</label>
         <input type="url" id="push-heartbeat-url" title="The GameHost service calls this address every 5 minutes. A free check at healthchecks.io alerts you when the calls stop: the PC is switched off, offline, or the service was stopped." placeholder="https://hc-ping.com/your-check-id" autocomplete="off" style="width:350px">
         <p id="push-heartbeat-status" style="font-size:12px;color:#888">At healthchecks.io create a free check, set Period 10 minutes and Grace 10 minutes (or a schedule for the hours the PC is used), connect it to ntfy, Telegram or email, and paste its ping address here. It also alerts you when the PC is simply switched off.</p>
+        <div class="settings-row">
+          <button id="push-save" type="button" title="Save the phone notification settings." class="btn-secondary">Save phone notifications</button>
+          <button id="push-test" type="button" title="Send a test notification to your phone." class="btn-secondary">Send test</button>
+          <span id="push-result" style="font-size:13px"></span>
+        </div>
         <p style="font-size:12px;color:#888">Used for tamper alerts, time requests, lockouts and limit events. Nothing is installed on the child's PC. The topic or token is stored on this PC, so treat it as low-risk: it can only send you messages.</p>
         <label title="A web address that receives a message when a limit is reached, for example Discord or ntfy.sh.">Webhook URL (optional)</label>
         <input type="url" id="set-webhook-url" title="A web address that receives a message when a limit is reached, for example Discord or ntfy.sh." placeholder="https://hooks.example.com/alert" style="width:400px">

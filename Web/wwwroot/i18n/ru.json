@@ -233,6 +233,7 @@
   "Rotating...": "Смена...",
   "Token rotated": "Токен сменен",
   "Settings saved.": "Настройки сохранены.",
+  "Settings saved, but not the phone notifications: {error}": "Настройки сохранены, но уведомления на телефон — нет: {error}",
   "Sending...": "Отправка...",
   "Test sent. Check your webhook endpoint.": "Тест отправлен. Проверьте endpoint вебхука.",
   "Test sent. Check your inbox.": "Тест отправлен. Проверьте входящие.",

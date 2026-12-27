@@ -1714,7 +1714,13 @@ document.getElementById('settings-save').addEventListener('click', async () => {
   document.getElementById('set-email-pw').value = '';
   localStorage.setItem('uiLanguage', uiLanguage);
   document.getElementById('current-hotkey').textContent = `${hotKeyModifiers}+${hotKeyKey}`;
-  alert(t('Settings saved.'));
+  // The phone notification fields sit on this page too (extras.js), so this button saves them as well.
+  let pushError = '';
+  if (typeof savePushSettings === 'function' && document.getElementById('push-provider')) {
+    try { await savePushSettings(); pushMessage(''); }
+    catch (error) { pushError = errorText(error); pushMessage(pushError, true); }
+  }
+  alert(pushError ? t('Settings saved, but not the phone notifications: {error}', { error: pushError }) : t('Settings saved.'));
 });
 
 document.getElementById('set-language').addEventListener('change', async e => {

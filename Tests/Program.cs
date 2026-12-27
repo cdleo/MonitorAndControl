@@ -116,6 +116,7 @@ var tests = new (string Name, Func<Task> Run)[]
     ("The time-left icon shows the time given with the PIN", SignInPinTests.TimeLeftShowsThePass),
     ("Apps close 60 seconds after the limit warning, also after an upgrade", SignInPinTests.KillDelayDefaultIsSixtySeconds),
     ("Phone alerts link to the PC's address on the home network", SignInPinTests.AlertLinksUseTheHomeNetworkAddress),
+    ("Both save buttons keep the dashboard address for links", SignInPinTests.BothSaveButtonsKeepTheLinkAddress),
     ("Asking for more time at the end waits 5 minutes, locked, for the parent", SignInAskTests.AskWaitsFiveMinutesLocked),
     ("A request from the end-of-time box says until when it can be answered", SignInAskTests.WaitingRequestsCarryTheirDeadline),
     ("Time given from the phone adds up and is not counted as the PIN on the PC", SignInAskTests.TimeFromThePhoneIsNotThePinAtThePc),
