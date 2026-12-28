@@ -233,6 +233,7 @@
   "Rotating...": "Rotation...",
   "Token rotated": "Jeton changé",
   "Settings saved.": "Paramètres enregistrés.",
+  "Settings saved, but not the phone notifications: {error}": "Paramètres enregistrés, mais pas les notifications du téléphone : {error}",
   "Sending...": "Envoi...",
   "Test sent. Check your webhook endpoint.": "Test envoyé. Vérifiez votre endpoint webhook.",
   "Test sent. Check your inbox.": "Test envoyé. Vérifiez votre boîte de réception.",

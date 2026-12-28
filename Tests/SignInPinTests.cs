@@ -286,6 +286,42 @@ internal static class SignInPinTests
         return Task.CompletedTask;
     }
 
+    /// The dashboard address for links sat below "Save phone notifications", and "Save Settings" (which says it saves
+    /// everything on the page) left it out: a parent who typed a Tailscale address and pressed Save Settings lost it.
+    public static Task BothSaveButtonsKeepTheLinkAddress()
+    {
+        var root = AppContext.BaseDirectory;
+        while (!File.Exists(Path.Combine(root, "MonitorAndControl.csproj"))) root = Path.GetDirectoryName(root)!;
+        var wwwroot = Path.Combine(root, "Web", "wwwroot");
+        var index = File.ReadAllText(Path.Combine(wwwroot, "index.html"));
+        var saveButton = index.IndexOf("id=\"push-save\"", StringComparison.Ordinal);
+        foreach (var field in new[] { "push-provider", "push-dashboard-url", "push-new-apps", "push-heartbeat-url" })
+        {
+            var at = index.IndexOf($"id=\"{field}\"", StringComparison.Ordinal);
+            Expect(at > 0 && at < saveButton, $"The {field} field comes before its save button.");
+        }
+
+        var extras = File.ReadAllText(Path.Combine(wwwroot, "extras.js"));
+        var saver = extras.IndexOf("async function savePushSettings()", StringComparison.Ordinal);
+        Expect(saver >= 0 && extras.IndexOf("dashboardUrl: pushEl('dashboard-url').value", saver, StringComparison.Ordinal) > saver,
+            "One function saves the phone notification fields, the link address among them.");
+
+        var dashboard = File.ReadAllText(Path.Combine(wwwroot, "dashboard.js"));
+        var handler = dashboard.IndexOf("getElementById('settings-save').addEventListener", StringComparison.Ordinal);
+        var handlerEnd = dashboard.IndexOf("\n});", handler, StringComparison.Ordinal);
+        Expect(handler >= 0 && handlerEnd > handler && dashboard[handler..handlerEnd].Contains("await savePushSettings()"),
+            "Save Settings saves the phone notification fields too.");
+
+        const string failed = "Settings saved, but not the phone notifications: {error}";
+        Expect(dashboard.Contains(failed), "Save Settings says when the phone notifications were not saved.");
+        foreach (var language in new[] { "es", "de", "fr", "ru" })
+        {
+            using var doc = JsonDocument.Parse(File.ReadAllText(Path.Combine(wwwroot, "i18n", language + ".json")));
+            Expect(doc.RootElement.TryGetProperty(failed, out var text) && text.GetString()!.Contains("{error}"), $"{language}.json translates that message.");
+        }
+        return Task.CompletedTask;
+    }
+
     private static Task RunOnStaThread(Action action)
     {
         ExceptionDispatchInfo? failure = null;
