@@ -1,0 +1,28 @@
+{
+  "name": "monitorandcontrol-relay",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Relay between Monitor & Control PCs and the parents' phones: one mailbox per PC, push through FCM. It only passes end-to-end encrypted messages.",
+  "type": "module",
+  "scripts": {
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy",
+    "types": "wrangler types",
+    "typecheck": "wrangler types && tsc --noEmit",
+    "test": "vitest run",
+    "smoke": "node scripts/smoke.mjs"
+  },
+  "devDependencies": {
+    "@cloudflare/vitest-plugin": "1.13.2",
+    "typescript": "5.9.3",
+    "vitest": "5.1.2",
+    "wrangler": "4.177.0"
+  },
+  "allowScripts": {
+    "workerd@1.20261217.1": true,
+    "esbuild@0.28.2": true
+  },
+  "engines": {
+    "node": ">=22.19.0"
+  }
+}

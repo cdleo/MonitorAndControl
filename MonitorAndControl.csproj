@@ -17,6 +17,8 @@
     <Version>1.16.2</Version>
     <AssemblyVersion>1.16.2.0</AssemblyVersion>
     <FileVersion>1.16.2.0</FileVersion>
+    <!-- The relay for the phone app is a Cloudflare Worker (Node.js); keep it and its node_modules out of this build. -->
+    <DefaultItemExcludes>$(DefaultItemExcludes);Relay\**</DefaultItemExcludes>
   </PropertyGroup>
 
   <ItemGroup>

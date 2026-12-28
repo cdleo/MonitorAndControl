@@ -254,6 +254,7 @@ MonitorAndControl/
 ├── PopupHost/              # Warning popup child process
 |-- UpdateAgent/            # Self-update helper launched from dashboard
 ├── Watchdog/               # Windows service watchdog
+├── Relay/                  # Cloudflare Worker relay for the phone app (Relay/README.md)
 └── Tests/                  # Unit tests
 ```
 
