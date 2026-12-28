@@ -1,0 +1,16 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  // Relay between Monitor & Control PCs and the parents' phones. See README.md and PROTOCOL.md.
+  "name": "mc-relay",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-12-15",
+  "durable_objects": {
+    "bindings": [{ "name": "MAILBOX", "class_name": "Mailbox" }]
+  },
+  // One mailbox per PC. SQLite-backed Durable Objects are the ones the Workers Free plan offers.
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Mailbox"] }],
+  // No request logs: they would hold PC and phone ids. Turn on only to debug.
+  "observability": { "enabled": false }
+  // Secret, set with `npx wrangler secret put FCM_SERVICE_ACCOUNT`: the Firebase service account key (JSON).
+  // Without it the relay works but sends no push notifications.
+}
